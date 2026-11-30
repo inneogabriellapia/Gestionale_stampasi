@@ -239,11 +239,27 @@ USE_I18N = True
 USE_TZ = True
 USE_THOUSAND_SEPARATOR = True
 
-STATIC_URL = "static/"
+# ---------------------------------------------------------------- indirizzo con prefisso (es. http://10.61.61.14/gestionale/)
+# URL_PREFISSO=gestionale nel .env quando il gestionale è pubblicato dietro un proxy (nginx) in una sottocartella:
+# il proxy toglie "/gestionale" e Django lo rimette in tutti i link, nei file statici e nei cookie.
+URL_PREFISSO = os.environ.get("URL_PREFISSO", "").strip().strip("/")
+if URL_PREFISSO:
+    FORCE_SCRIPT_NAME = "/" + URL_PREFISSO
+    SESSION_COOKIE_PATH = FORCE_SCRIPT_NAME + "/"
+    CSRF_COOKIE_PATH = FORCE_SCRIPT_NAME + "/"
+    # nomi propri: sullo stesso indirizzo possono esserci altri programmi con i loro cookie
+    SESSION_COOKIE_NAME = "stampasi_sessionid"
+    CSRF_COOKIE_NAME = "stampasi_csrftoken"
+
+STATIC_URL = "static/"      # relativo: Django aggiunge da solo l'eventuale prefisso
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
 MEDIA_URL = "media/"      # i documenti passano sempre dal gestionale (accesso con utente), mai link pubblici
+if URL_PREFISSO:
+    # indirizzi completi: anche i processi in sottofondo (che non conoscono la richiesta) generano link giusti
+    STATIC_URL = FORCE_SCRIPT_NAME + "/static/"
+    MEDIA_URL = FORCE_SCRIPT_NAME + "/media/"
 
 # ---------------------------------------------------------------- caricamento file
 MAX_MB_PER_FILE = int(os.environ.get("MAX_MB_PER_FILE", "25"))
@@ -255,9 +271,9 @@ ZIP_MAX_FILE = 500
 ZIP_MAX_MB_TOTALI = 300
 
 # ---------------------------------------------------------------- sicurezza
-LOGIN_URL = "/accedi/"
-LOGIN_REDIRECT_URL = "/"
-LOGOUT_REDIRECT_URL = "/accedi/"
+LOGIN_URL = "login"                    # nomi delle pagine, non indirizzi fissi: funzionano anche con URL_PREFISSO
+LOGIN_REDIRECT_URL = "web:cruscotto"
+LOGOUT_REDIRECT_URL = "login"
 # Blocco dopo troppi tentativi di accesso sbagliati
 LOGIN_TENTATIVI_MAX = 5
 LOGIN_BLOCCO_MINUTI = 15

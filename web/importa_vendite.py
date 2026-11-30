@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.db import close_old_connections
+from django.urls import reverse
 from django.utils import timezone
 
 from .models import ImportazioneVendite
@@ -75,7 +76,7 @@ def esegui(cartella: Path, anni, imp: ImportazioneVendite, cancella_cartella=Fal
         imp.messaggi = "\n".join(imp_s.messaggi[-200:])
         c = imp_s.conteggi
         anni = ", ".join(str(a) for a in c.get("anni_letti", [])) or "nessuno"
-        Avviso.objects.filter(pk=avviso.pk).update(link="/margini/", testo=(
+        Avviso.objects.filter(pk=avviso.pk).update(link=reverse("web:margini"), testo=(
             f"Vendite del sito importate: {c['documenti_letti']} documenti nel file (anni: {anni}) · "
             f"{imp.fatture} fatture e {imp.note_credito} note di credito nuove · già presenti {imp.gia_presenti}"
             + (f" · {c['senza_data']} senza data leggibile (saltati)" if c.get("senza_data") else "")

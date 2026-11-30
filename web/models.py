@@ -244,6 +244,18 @@ class Avviso(models.Model):
     def __str__(self):
         return self.testo
 
+    @property
+    def url(self):
+        """Il link con l'eventuale prefisso (URL_PREFISSO): i link salvati da processi in sottofondo o da
+        versioni precedenti non lo contengono."""
+        from django.urls import get_script_prefix
+
+        link = self.link or ""
+        prefisso = get_script_prefix()
+        if link.startswith("/") and not link.startswith("//") and prefisso != "/" and not link.startswith(prefisso):
+            return prefisso + link.lstrip("/")
+        return link
+
 
 def segnala_fornitore_nuovo(fornitore):
     """Aggiunge il fornitore all'avviso "fornitori nuovi" ancora aperto (o ne apre uno)."""

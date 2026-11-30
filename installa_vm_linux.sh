@@ -192,5 +192,10 @@ else
   avviso "\nIl gestionale non risponde ancora: aspetta un minuto. Se continua, guarda gli errori con:"
   avviso "   journalctl -u gestionale-stampasi -n 50   (oppure: tail -50 gestionale.log)"
 fi
-echo -e "\nApri dal browser dei computer dell'ufficio:  ${VERDE}http://$IP:$PORTA${NORMALE}"
+PREFISSO=$(leggi_env URL_PREFISSO | tr -d '/')
+if [ -n "$PREFISSO" ]; then
+  echo -e "\nApri dal browser dei computer dell'ufficio:  ${VERDE}http://$IP/$PREFISSO/${NORMALE}   (tramite il proxy nginx)"
+else
+  echo -e "\nApri dal browser dei computer dell'ufficio:  ${VERDE}http://$IP:$PORTA${NORMALE}"
+fi
 echo "La porta $PORTA deve essere raggiungibile SOLO dalla rete interna/VPN (mai da internet)."
