@@ -1,0 +1,48 @@
+{% extends "web/base.html" %}
+{% block titolo %}Guida{% endblock %}
+{% block contenuto %}
+<div class="page-head"><div><h1>Guida</h1><div class="sub">Come funziona ogni pagina del gestionale e come usare Visual Studio Code. Su ogni pagina il pulsante <span class="kbd">?</span> in alto apre la spiegazione di quella pagina.</div></div></div>
+<div class="guida">
+  <nav class="card guida-indice" aria-label="Indice della guida">
+    <div class="sez-t">Per iniziare</div>
+    <a href="#primi-passi">Primi passi</a>
+    <a href="#vscode">Visual Studio Code</a>
+    <a href="#problemi">Problemi frequenti</a>
+    <div class="sez-t">Le pagine</div>
+    {% for k, p in pagine %}<a href="#p-{{ k }}">{{ p.titolo }}</a>{% endfor %}
+  </nav>
+  <div class="stack">
+    <section class="card" id="primi-passi"><div class="card-b">
+      <h2>Primi passi</h2>
+      <ol>
+        <li><strong>Importa il catalogo</strong> da Prodotti → "Importa catalogo (Excel)": nome completo e vostro codice di ogni prodotto.</li>
+        <li><strong>Carica i documenti</strong> con il pulsante blu in alto o trascinandoli: fatture dei fornitori, fatture ai clienti, ordini dei clienti.</li>
+        <li><strong>Controlla</strong> i documenti di aziende nuove (pagina "Da controllare"): si fa una volta per azienda.</li>
+        <li><strong>Verifica il matching</strong> dei casi incerti: il resto si collega da solo.</li>
+        <li><strong>Guarda i margini</strong> sul cruscotto o nella pagina Margini.</li>
+      </ol>
+    </div></section>
+
+    <section class="card" id="vscode"><div class="card-b">
+      <h2>{{ vscode.titolo }}</h2>
+      <p class="muted">{{ vscode.serve }}</p>
+      {% for titolo, righe in vscode.sezioni %}<h3>{{ titolo }}</h3><ul>{% for r in righe %}<li>{{ r }}</li>{% endfor %}</ul>{% endfor %}
+    </div></section>
+
+    <section class="card" id="problemi"><div class="card-b">
+      <h2>Problemi frequenti</h2>
+      <table class="tbl compact" style="margin-top:8px"><thead><tr><th>Cosa vedi</th><th>Cosa fare</th></tr></thead>
+        <tbody>{% for p, s in problemi %}<tr><td class="strong">{{ p }}</td><td>{{ s }}</td></tr>{% endfor %}</tbody></table>
+    </div></section>
+
+    {% for k, p in pagine %}
+    <section class="card" id="p-{{ k }}"><div class="card-b">
+      <h2>{{ p.titolo }}</h2>
+      <p class="muted">{{ p.serve }}</p>
+      {% if p.passi %}<h3>Come si usa</h3><ol>{% for x in p.passi %}<li>{{ x }}</li>{% endfor %}</ol>{% endif %}
+      {% if p.consigli %}<h3>Da sapere</h3><ul>{% for x in p.consigli %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+    </div></section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

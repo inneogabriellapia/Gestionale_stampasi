@@ -1,0 +1,113 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}{{ f.numero }}{% endblock %}
+{% block contenuto %}
+<div class="breadcrumb"><a href="{% url 'web:fatture' %}?direzione={{ f.direzione }}">{% if f.direzione == "attiva" %}Fatture emesse{% else %}Fatture ricevute{% endif %}</a><span>/</span><span>{{ f.numero }}</span></div>
+<div class="page-head">
+  <div>
+    <h1>{% if f.tipo_documento == "TD04" %}Nota di credito{% else %}Fattura{% endif %} {{ f.numero }}</h1>
+    <div class="sub">{{ f.controparte }} · {{ f.data|date:"j F Y" }}{% if f.commessa %} · commessa <a href="{{ f.commessa.get_absolute_url }}">{{ f.commessa.numero }}</a>{% endif %}</div>
+  </div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{{ modifica_url }}"><svg class="i"><use href="#i-edit"/></svg>Correggi i dati</a>
+    {% if f.direzione == "passiva" and f.reverse_charge %}
+      {% if f.documento %}<a class="btn btn-secondary" href="{% url 'web:fattura_timbrata' f.pk %}" target="_blank" rel="noopener"><svg class="i"><use href="#i-printer"/></svg>PDF con timbro</a>{% endif %}
+      <a class="btn btn-secondary" href="{% url 'web:fattura_xml' f.pk %}"><svg class="i"><use href="#i-download"/></svg>XML integrazione {{ f.fornitore.tipo_integrazione }}</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if f.da_verificare %}<div class="callout warn" style="margin-bottom:16px"><svg class="i"><use href="#i-alert"/></svg>
+  <span class="grow"><b>Da controllare:</b> {{ f.motivo_verifica|default:"registrato in automatico" }}. Verifica i dati (e l'azienda) con il documento, correggi se serve, poi segna come controllato.</span>
+  <form method="post" action="{% url 'web:segna_controllato' 'fattura' f.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% if giro %}{% url 'web:controlla_prossimo' %}{% else %}{{ request.path }}{% endif %}">
+    <button class="btn btn-primary btn-sm"><svg class="i i-sm"><use href="#i-check"/></svg>Controllato{% if giro %} e avanti{% endif %}</button></form>
+  {% if giro %}<a class="btn btn-secondary btn-sm" href="{% url 'web:controlla_prossimo' %}?salta=fattura-{{ f.pk }}">Salta</a>
+    <a class="btn btn-ghost btn-sm" href="{% url 'web:da_confermare' %}">Esci</a>{% endif %}</div>{% endif %}
+<div class="{% if f.documento %}doc-split{% endif %}">
+  {% if f.documento %}
+  <div>
+    {% if f.documento.name|lower|slice:"-4:" == ".pdf" %}
+      <iframe class="pdf-frame" src="{{ f.documento.url }}" title="Documento originale"></iframe>
+    {% else %}
+      <div class="card"><div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-doc"/></svg></div><h3>Documento originale</h3><p>Fattura elettronica XML.</p>
+        <a class="btn btn-secondary" href="{{ f.documento.url }}"><svg class="i"><use href="#i-download"/></svg>Scarica</a></div></div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="stack">
+    <section class="card"><div class="card-b">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <div><div class="muted small">Imponibile (senza IVA) · è il valore usato per margini e controlli</div><div class="amount-big">€ {{ f.imponibile|euro }}</div></div>
+        {% with e=f.etichetta_pagamento %}<span class="badge {{ e.0 }}">{{ e.1 }}</span>{% endwith %}
+      </div>
+      <div class="facts" style="margin-top:16px">
+        <div class="fact"><div class="k">Totale con IVA</div><div class="v">€ {{ f.totale|euro }}</div></div>
+        <div class="fact"><div class="k">IVA in fattura</div><div class="v">€ {{ f.imposta|euro }}</div></div>
+        <div class="fact"><div class="k">Scadenza</div><div class="v">{{ f.data_scadenza|date:"d/m/Y"|default:"—" }}</div></div>
+        <div class="fact"><div class="k">Residuo</div><div class="v">€ {{ f.residuo|euro }}</div></div>
+        {% if f.protocollo %}<div class="fact"><div class="k">Protocollo acquisti</div><div class="v">{{ f.protocollo }}/{{ f.data_registrazione|date:"Y" }}</div></div>{% endif %}
+        {% if f.riferimento_esterno %}<div class="fact"><div class="k">Riferimenti</div><div class="v">{{ f.riferimento_esterno|truncatechars:40 }}</div></div>{% endif %}
+        {% for k, v in f.dati_estratti.items %}{% if v and k == "tracking" or v and k == "destinatario" %}<div class="fact"><div class="k">{{ k|capfirst }}</div><div class="v">{{ v }}</div></div>{% endif %}{% endfor %}
+      </div>
+      {% for a in f.dati_estratti.avvisi %}<div class="callout warn" style="margin-top:14px"><svg class="i"><use href="#i-alert"/></svg><span>{{ a }}</span></div>{% endfor %}
+    </div></section>
+
+    <section class="card">
+      <div class="card-h"><h2>Sconti applicati</h2>{% if sconti %}<span class="badge ok">− € {{ totale_sconti|euro }}</span>{% endif %}</div>
+      <div class="card-b">
+      {% if sconti %}
+        <table class="tbl"><tbody>{% for s in sconti %}
+          <tr><td>{{ s.descrizione }}</td><td class="num muted">{% if s.percentuale %}{{ s.percentuale|floatformat:"-1" }}%{% endif %}</td>
+              <td class="num strong">− € {{ s.importo|euro }}</td></tr>{% endfor %}</tbody></table>
+        <p class="muted small" style="margin-top:8px">Solo informazione: margini e controlli usano l'imponibile, che è già al netto di questi sconti.</p>
+      {% else %}<p class="muted small" style="margin:0">Nessuno sconto indicato nel documento.</p>{% endif %}
+      </div>
+    </section>
+
+    {% if f.reverse_charge %}
+    <section class="card">
+      <div class="card-h"><h2>Integrazione IVA (fornitore UE)</h2><span class="badge b-info plain">{{ f.fornitore.tipo_integrazione }}</span></div>
+      <div class="card-b facts">
+        <div class="fact"><div class="k">IVA {{ f.aliquota_integrazione|floatformat:0 }}% da integrare</div><div class="v">€ {{ f.iva_integrazione|euro }}</div></div>
+        <div class="fact"><div class="k">Totale integrato</div><div class="v">€ {{ f.totale_con_integrazione|euro }}</div></div>
+        <div class="fact"><div class="k">Prot. registro vendite</div><div class="v">{{ f.protocollo_integrazione|default:"—" }}/{{ f.data_registrazione|date:"Y" }}</div></div>
+        <div class="fact"><div class="k">XML</div><div class="v">{% if f.xml_esportato %}<span class="badge ok">esportato</span>{% else %}<span class="badge">da esportare</span>{% endif %}</div></div>
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-h"><h2>{% if f.direzione == "attiva" %}Incasso{% else %}Pagamento{% endif %}</h2>
+        <span class="muted small">già {% if f.direzione == "attiva" %}incassati{% else %}pagati{% endif %} € {{ f.importo_pagato|euro }}{% if f.data_pagamento %} il {{ f.data_pagamento|date:"d/m/Y" }}{% endif %}</span></div>
+      <div class="card-b">
+      {% if f.stato_pagamento != "pagata" %}
+        <form method="post" action="{% url 'web:fattura_pagamento' f.pk %}" class="form-grid" style="align-items:end">{% csrf_token %}
+          <label class="field"><span class="lbl">Importo €</span>{{ pagamento_form.importo }}</label>
+          <label class="field"><span class="lbl">Data</span>{{ pagamento_form.data }}</label>
+          <button class="btn btn-primary"><svg class="i"><use href="#i-check"/></svg>Registra {% if f.direzione == "attiva" %}incasso{% else %}pagamento{% endif %}</button>
+        </form>
+      {% else %}<div class="callout"><svg class="i" style="color:var(--success)"><use href="#i-check"/></svg><span>Fattura saldata.</span></div>{% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="card card-flush" style="margin-top:16px">
+  <div class="card-h" style="padding-bottom:12px"><h2>Righe</h2><span class="muted small">Prodotto aziendale e commessa servono per i margini</span></div>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Codice</th><th>Descrizione</th><th class="num">Q.tà</th><th class="num">Prezzo</th><th class="num">Importo</th><th>Prodotto aziendale</th><th>Commessa</th></tr></thead>
+    <tbody>{% for r in righe %}
+    <tr>
+      <td class="mono">{{ r.codice_articolo }}</td>
+      <td>{{ r.descrizione }}{% if r.accessoria %} <span class="badge plain">accessorio</span>{% endif %}</td>
+      <td class="num">{{ r.quantita|floatformat:"-3" }} <span class="muted">{{ r.unita_misura }}</span></td>
+      <td class="num">{{ r.prezzo_unitario|euro:4 }}</td>
+      <td class="num strong">{{ r.imponibile|euro }}</td>
+      <td>{% if r.prodotto %}<div class="cell-main"><span>{% if r.prodotto.url_sito %}<a href="{{ r.prodotto.url_sito }}" target="_blank" rel="noopener" title="Apri sul sito StampaSi">{{ r.prodotto.codice }}</a>{% else %}{{ r.prodotto.codice }}{% endif %}</span><span class="sub">{{ r.prodotto.descrizione|truncatechars:34 }}</span></div>
+          {% elif r.categoria %}<span class="muted">categoria</span> {{ r.categoria }}{% endif %}
+          <span class="badge {{ r.stato_match }}">{{ r.get_stato_match_display }}</span></td>
+      <td>{% if r.commessa %}<a href="{{ r.commessa.get_absolute_url }}">{{ r.commessa.numero }}</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

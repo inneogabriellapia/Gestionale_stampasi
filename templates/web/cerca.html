@@ -1,0 +1,18 @@
+{% extends "web/base.html" %}
+{% block titolo %}Cerca{% endblock %}
+{% block contenuto %}
+<div class="page-head"><div><h1>{% if q %}Risultati per "{{ q }}"{% else %}Cerca{% endif %}</h1>
+  <div class="sub">{% if q %}{{ totale }} risultat{% if totale == 1 %}o{% else %}i{% endif %} in fatture, commesse, clienti, fornitori e prodotti{% else %}Scrivi almeno due caratteri nella barra in alto (scorciatoia: tasto /){% endif %}</div></div></div>
+{% for gruppo, voci in risultati.items %}
+<section class="card card-flush" style="margin-bottom:16px">
+  <div class="card-h" style="padding-bottom:12px"><h2>{{ gruppo }}</h2><span class="muted small">{{ voci|length }}</span></div>
+  <ul class="list">{% for url, titolo, sotto, icona in voci %}
+    <li><span class="ico"><svg class="i"><use href="#i-{{ icona }}"/></svg></span>
+      <span class="grow"><a class="title" href="{{ url }}">{{ titolo }}</a><div class="meta">{{ sotto }}</div></span>
+      <svg class="i muted"><use href="#i-arrow"/></svg></li>{% endfor %}
+  </ul>
+</section>
+{% empty %}
+{% if q %}<section class="card"><div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-search"/></svg></div><h3>Nessun risultato</h3><p>Prova con il numero della fattura o della commessa, il nome dell'azienda o il codice del prodotto.</p></div></section>{% endif %}
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Matching codici{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Matching codici</h1>
+    <div class="sub">Collega una volta il codice del fornitore a un tuo prodotto o a una categoria: le righe passate e future si abbinano da sole e le varianti (es. -01, -05) vengono proposte.</div></div>
+  <div class="actions">
+    {% if request.user.is_staff %}<a class="btn btn-ghost" href="{% url 'web:scheda_elenco' 'regole' %}"><svg class="i"><use href="#i-sliders"/></svg>Regole</a>{% endif %}
+    <form method="post" action="{% url 'web:lavoro' 'matching' %}">{% csrf_token %}<input type="hidden" name="azione" value="avvia"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-secondary" {% if lavoro_matching.attivo or lavoro_matching.in_pausa %}disabled{% endif %}><svg class="i"><use href="#i-sparkle"/></svg>Ricalcola</button></form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="azione" value="conferma_proposti"><button class="btn btn-primary"><svg class="i"><use href="#i-check"/></svg>Conferma tutti i proposti</button></form>
+  </div>
+</div>
+{% include "web/_lavoro.html" with l=lavoro_matching %}
+
+<datalist id="elenco-prodotti">{% for p in prodotti %}<option value="{{ p.codice }} – {{ p.descrizione }}">{% endfor %}</datalist>
+
+<section class="card card-flush">
+  <form class="toolbar" data-auto>
+    <div class="seg">
+      <a href="?{% qs stato='da_verificare' pagina=1 %}" class="{% if stato == 'da_verificare' %}on{% endif %}">Da verificare</a>
+      <a href="?{% qs stato='proposto' pagina=1 %}" class="{% if stato == 'proposto' %}on{% endif %}">Proposti</a>
+      <a href="?{% qs stato='confermato' pagina=1 %}" class="{% if stato == 'confermato' %}on{% endif %}">Confermati</a>
+      <a href="?{% qs stato='' pagina=1 %}" class="{% if not stato %}on{% endif %}">Tutti</a>
+      <a href="?stato=venduti">Prodotti venduti</a></div>
+    <input type="hidden" name="stato" value="{{ stato }}">
+    <label class="field"><span class="lbl">Fornitore</span><select name="fornitore"><option value="">Tutti</option>
+      {% for f in fornitori %}<option value="{{ f.pk }}" {% if filtri.fornitore == f.pk|stringformat:"s" %}selected{% endif %}>{{ f }}</option>{% endfor %}</select></label>
+    <label class="field grow"><span class="lbl">Cerca</span><input name="q" value="{{ filtri.q }}" placeholder="Codice o descrizione"></label>
+    <button class="btn btn-secondary">Cerca</button>
+  </form>
+  {% if pagina %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Codice del fornitore</th><th class="num">Righe</th><th>Abbinamento</th><th style="min-width:460px">Collega a</th></tr></thead>
+    <tbody>{% for cf in pagina %}
+    <tr>
+      <td><div class="cell-main"><span class="strong mono">{{ cf.codice_fornitore }}</span>
+        <span class="sub">{{ cf.fornitore.denominazione|truncatechars:22 }} · {{ cf.descrizione_fornitore|truncatechars:56 }}</span>
+        {% if cf.ultimo_prezzo %}<span class="sub">ultimo prezzo € {{ cf.ultimo_prezzo|euro:4 }}</span>{% endif %}</div></td>
+      <td class="num">{{ cf.n_righe }}<div class="sub">€ {{ cf.importo|euro }}</div></td>
+      <td><div class="cell-main">
+        {% if cf.prodotto %}<span><span class="strong mono">{{ cf.prodotto.codice }}</span> <span class="muted">·</span> {{ cf.prodotto.descrizione|truncatechars:40 }}</span>
+          <span class="sub">categoria {{ cf.categoria_effettiva|default:"—" }}</span>
+        {% elif cf.categoria %}<span><span class="muted">categoria</span> {{ cf.categoria }} <span class="muted">·</span> <span class="mono">{{ cf.codice_fornitore }}</span></span>
+          <span class="sub">collegato alla categoria, nessun prodotto</span>
+        {% else %}<span>—</span>{% endif %}
+        <span><span class="badge {{ cf.stato }}">{{ cf.get_stato_display }}</span> <span class="sub">{{ cf.metodo }}</span></span></div></td>
+      <td>
+        <form method="post" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px">{% csrf_token %}
+          <input type="hidden" name="codice_id" value="{{ cf.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <input name="prodotto" list="elenco-prodotti" placeholder="Prodotto aziendale" aria-label="Prodotto aziendale" value="{% if cf.prodotto %}{{ cf.prodotto.codice }} – {{ cf.prodotto.descrizione }}{% endif %}">
+          <select name="categoria" aria-label="Categoria"><option value="">…oppure categoria</option>
+            {% for c in categorie %}<option value="{{ c.pk }}" {% if cf.categoria_id == c.pk %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+          <button class="btn btn-primary btn-sm" name="azione" value="conferma">Collega</button>
+          <details style="grid-column:1/-1"><summary class="small muted" style="cursor:pointer">Crea un nuovo prodotto da questo codice</summary>
+            <div style="display:grid;grid-template-columns:1fr 2fr auto;gap:8px;margin-top:8px">
+              <input name="nuovo_codice" placeholder="Codice (vuoto = {{ cf.codice_fornitore }} senza variante)" aria-label="Nuovo codice">
+              <input name="nuova_descrizione" value="{{ cf.descrizione_fornitore|truncatechars:80 }}" aria-label="Descrizione">
+              <button class="btn btn-secondary btn-sm" name="azione" value="crea_prodotto">Crea e collega</button></div>
+          </details>
+        </form>
+      </td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% include "web/_pager.html" %}
+  {% else %}
+  <div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-check"/></svg></div><h3>Niente da abbinare</h3><p>Tutti i codici dei fornitori in questa vista sono già collegati.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

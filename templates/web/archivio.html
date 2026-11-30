@@ -1,0 +1,32 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Archivio OneDrive{% endblock %}
+{% block contenuto %}
+<div class="breadcrumb"><a href="{% url 'web:archivio' %}">Archivio OneDrive</a>{% for nome, p in briciole %}<span>/</span>{% if forloop.last and not q %}<span>{{ nome }}</span>{% else %}<a href="?p={{ p|urlencode }}">{{ nome }}</a>{% endif %}{% endfor %}</div>
+<div class="page-head"><div><h1>{% if q %}Risultati per “{{ q }}”{% elif briciole %}{{ briciole|last|first }}{% else %}Archivio OneDrive{% endif %}</h1>
+  <div class="sub">{% if modo == "locale" %}Lettura diretta dalla OneDrive sincronizzata su questo PC: sola lettura, sempre aggiornata, nessuno spazio Supabase usato.{% else %}Copia delle cartelle di OneDrive salvata su Supabase. Si apre solo dal gestionale, con il proprio utente.{% endif %}</div></div>
+  {% if modo == "locale" %}<div class="actions"><a class="btn btn-primary" href="{% url 'web:importa_onedrive' %}"><svg class="i"><use href="#i-sparkle"/></svg>Leggi fatture e ordini</a></div>{% endif %}</div>
+{% if errore %}<div class="callout warn"><svg class="i"><use href="#i-alert"/></svg>{{ errore }}</div>{% endif %}
+<section class="card card-flush">
+  {% if modo == "locale" %}
+  <form class="toolbar" method="get">
+    {% if rel %}<input type="hidden" name="p" value="{{ rel }}">{% endif %}
+    <label class="field grow"><span class="lbl">Cerca un file {% if rel %}in questa cartella{% else %}in tutta OneDrive{% endif %}</span>
+      <input name="q" value="{{ q }}" placeholder="Parte del nome, es. fattura 2026 anda" maxlength="100"></label>
+    <button class="btn btn-secondary"><svg class="i"><use href="#i-search"/></svg>Cerca</button>
+    {% if q %}<a class="btn btn-ghost" href="?{% if rel %}p={{ rel|urlencode }}{% endif %}">Annulla</a>{% endif %}
+  </form>
+  {% if troncato %}<div class="callout"><svg class="i"><use href="#i-alert"/></svg>Mostro solo i primi risultati: aggiungi una parola o entra in una cartella per restringere la ricerca.</div>{% endif %}
+  {% endif %}
+  {% if cartelle or file %}
+  <ul class="list">
+    {% for nome, p in cartelle %}<li><span class="ico"><svg class="i"><use href="#i-briefcase"/></svg></span>
+      <span class="grow"><a class="title" href="?p={{ p|urlencode }}">{{ nome }}</a><div class="meta">cartella</div></span><svg class="i muted"><use href="#i-arrow"/></svg></li>{% endfor %}
+    {% for nome, k, dim, data in file %}<li><span class="ico"><svg class="i"><use href="#i-doc"/></svg></span>
+      <span class="grow"><a class="title" href="{% url 'web:archivio_file' %}?k={{ k|urlencode }}" target="_blank" rel="noopener">{{ nome }}</a>
+        <div class="meta">{% if q %}{{ k }} · {% endif %}{{ dim|filesizeformat }} · {{ data }}</div></span>
+      <a class="btn btn-ghost btn-sm" href="{% url 'web:archivio_file' %}?k={{ k|urlencode }}" target="_blank" rel="noopener" title="Apri o scarica"><svg class="i i-sm"><use href="#i-download"/></svg></a></li>{% endfor %}
+  </ul>
+  {% else %}<div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-inbox"/></svg></div><h3>{% if q %}Nessun file trovato{% else %}Cartella vuota{% endif %}</h3>
+    <p>{% if q %}Prova con meno parole o un'altra parte del nome.{% elif modo == "s3" %}Non ci sono file qui.{% else %}Non ci sono file in questa cartella.{% endif %}</p></div>{% endif %}
+</section>
+{% endblock %}

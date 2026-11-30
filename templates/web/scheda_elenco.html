@@ -1,0 +1,34 @@
+{% extends "web/base.html" %}
+{% block titolo %}{{ s.plurale }}{% endblock %}
+{% block destinazione %}{% if s.chiave == "commesse" %}commessa{% else %}auto{% endif %}{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>{{ s.plurale }}</h1><div class="sub">{% if s.spiegazione %}{{ s.spiegazione }}<br>{% endif %}{{ pagina.paginator.count }} {% if pagina.paginator.count == 1 %}elemento{% else %}elementi{% endif %}</div></div>
+  <div class="actions">
+    {% if s.chiave == "prodotti" %}<a class="btn btn-secondary" href="{% url 'web:importa_catalogo' %}"><svg class="i"><use href="#i-upload"/></svg>Importa catalogo (Excel)</a>{% endif %}
+    {% if s.si_crea %}<a class="btn btn-primary" href="{% url 'web:scheda_nuova' s.chiave %}"><svg class="i"><use href="#i-plus"/></svg>Nuovo {{ s.titolo }}</a>{% endif %}
+  </div>
+</div>
+<section class="card card-flush">
+  {% if s.ricerca %}<form class="toolbar"><label class="field grow"><span class="lbl">Cerca</span><input name="q" value="{{ q }}" placeholder="Cerca in {{ s.plurale|lower }}…"></label>
+    <button class="btn btn-secondary">Cerca</button></form>{% endif %}
+  {% if righe %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr>{% for t in intestazioni %}<th>{{ t }}</th>{% endfor %}{% if s.chiave == "prodotti" %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for obj, valori in righe %}
+    <tr {% if s.chiave == "categorie" and obj.pk == categoria_consigliata %}class="riga-consigliata" title="Categoria su cui investire di più"{% endif %}
+        {% if s.campi and s.chiave != "prodotti" %}data-href="{% url 'web:scheda_modifica' s.chiave obj.pk %}"{% endif %}>
+      {% for v in valori %}<td>{% if forloop.first and s.chiave == "prodotti" and obj.url_sito %}<a class="strong" href="{{ obj.url_sito }}" target="_blank" rel="noopener" title="Apri sul sito StampaSi">{{ v|default:"(senza nome)" }} <svg class="i i-sm"><use href="#i-arrow"/></svg></a>
+        {% elif forloop.first and s.campi %}<a class="strong" href="{% url 'web:scheda_modifica' s.chiave obj.pk %}">{{ v|default:"(senza nome)" }}</a>{% if s.chiave == "categorie" and obj.pk == categoria_consigliata %} <span class="badge danger">consigliata: investi qui</span>{% endif %}
+        {% elif v == "sì" %}<span class="badge ok">sì</span>{% elif v == "no" %}<span class="badge">no</span>{% else %}{{ v }}{% endif %}</td>{% endfor %}
+      {% if s.chiave == "prodotti" %}<td class="num"><a class="btn btn-ghost btn-sm" href="{% url 'web:scheda_modifica' s.chiave obj.pk %}"><svg class="i i-sm"><use href="#i-edit"/></svg>Modifica</a></td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% include "web/_pager.html" %}
+  {% else %}
+  <div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-box"/></svg></div>
+    <h3>{% if q %}Nessun risultato per "{{ q }}"{% else %}Ancora nessun elemento{% endif %}</h3>
+    {% if s.si_crea %}<p><a class="btn btn-primary" href="{% url 'web:scheda_nuova' s.chiave %}">Aggiungi il primo</a></p>{% endif %}</div>
+  {% endif %}
+</section>
+{% endblock %}

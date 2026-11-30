@@ -1,0 +1,32 @@
+{
+  // Premi F5 in Visual Studio Code e scegli una di queste voci
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Gestionale - solo questo PC (sviluppo)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/manage.py",
+      "args": ["runserver", "--insecure", "127.0.0.1:8000"],
+      "django": true,
+      "justMyCode": true,
+      "env": { "DEBUG": "1" }
+    },
+    {
+      "name": "Gestionale - in rete (altri PC via IP)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/avvia_server.py",
+      "args": ["8000"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Test automatici",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/manage.py",
+      "args": ["test", "web"],
+      "django": true
+    }
+  ]
+}

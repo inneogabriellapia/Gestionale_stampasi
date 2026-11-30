@@ -1,0 +1,5 @@
+{% load gest %}{% if pagina.has_other_pages %}<div class="pager">
+  <span>{{ pagina.start_index }}–{{ pagina.end_index }} di {{ pagina.paginator.count }}</span>
+  <span>{% if pagina.has_previous %}<a class="btn btn-secondary btn-sm" href="?{% qs pagina=pagina.previous_page_number %}">Precedenti</a>{% endif %}
+  {% if pagina.has_next %}<a class="btn btn-secondary btn-sm" href="?{% qs pagina=pagina.next_page_number %}">Successive</a>{% endif %}</span>
+</div>{% endif %}

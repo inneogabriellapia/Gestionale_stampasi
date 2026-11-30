@@ -1,0 +1,37 @@
+{% extends "web/base.html" %}
+{% block titolo %}Rete e computer{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Rete e computer</h1><div class="sub">Il gestionale gira su un computer (il server); gli altri lo aprono dal browser con il suo indirizzo.</div></div>
+  <div class="actions"><a class="btn btn-primary" href="{% url 'web:scheda_nuova' 'computer' %}"><svg class="i"><use href="#i-shield"/></svg>Autorizza questo computer</a></div>
+</div>
+<div class="grid g2">
+  <section class="card"><div class="card-h"><h2>Indirizzo per gli altri computer</h2></div><div class="card-b">
+    {% for ip in indirizzi_server %}<div class="amount-big mono" style="font-size:22px">http://{{ ip }}:{{ porta_server }}</div>
+    {% empty %}<p class="muted">Nessun indirizzo di rete trovato: il server non sembra collegato alla rete aziendale.</p>{% endfor %}
+    <p class="muted small" style="margin-top:8px">Conviene dare al server un IP fisso dal router, così l'indirizzo non cambia. Da fuori ufficio solo tramite VPN.</p>
+  </div></section>
+  <section class="card"><div class="card-h"><h2>Questo computer</h2></div><div class="card-b">
+    <div class="amount-big mono" style="font-size:22px">{{ ip_client }}</div>
+    <p style="margin-top:8px">{% if limitato %}<span class="badge ok">Accesso limitato ai computer autorizzati</span>
+      {% else %}<span class="badge b-warning">Accesso aperto a tutta la rete</span> <span class="muted small">(servono comunque utente e password)</span>{% endif %}</p>
+  </div></section>
+</div>
+<section class="card card-flush" style="margin-top:16px">
+  <div class="card-h" style="padding-bottom:12px"><h2>Computer autorizzati</h2><a class="small" href="{% url 'web:scheda_elenco' 'computer' %}">Gestisci</a></div>
+  {% if computer %}
+  <div class="table-wrap"><table class="tbl"><thead><tr><th>Nome</th><th>IP o rete</th><th>Stato</th><th>Ultimo accesso</th></tr></thead>
+    <tbody>{% for c in computer %}<tr data-href="{% url 'web:scheda_modifica' 'computer' c.pk %}"><td class="strong">{{ c.nome }}</td><td class="mono">{{ c.indirizzo }}</td>
+      <td>{% if c.attivo %}<span class="badge ok">attivo</span>{% else %}<span class="badge">disattivato</span>{% endif %}</td>
+      <td>{{ c.ultimo_accesso|date:"d/m/Y H:i"|default:"—" }} {% if c.ultimo_ip %}<span class="sub">da {{ c.ultimo_ip }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-network"/></svg></div><h3>Nessun limite attivo</h3>
+    <p>Qualunque computer della rete vede la pagina di accesso. Aggiungendo il primo computer autorizzato, l'accesso viene limitato all'elenco (il server resta sempre ammesso).</p></div>{% endif %}
+</section>
+<section class="card card-flush" style="margin-top:16px">
+  <div class="card-h" style="padding-bottom:12px"><h2>Ultimi computer collegati</h2></div>
+  <div class="table-wrap"><table class="tbl compact"><thead><tr><th>IP</th><th>Utente</th><th>Primo accesso</th><th>Ultimo accesso</th><th></th></tr></thead>
+    <tbody>{% for a in accessi %}<tr><td class="mono">{{ a.ip }}</td><td>{{ a.utente|default:"—" }}</td><td>{{ a.primo_accesso|date:"d/m/Y H:i" }}</td><td>{{ a.ultimo_accesso|date:"d/m/Y H:i" }}</td>
+      <td>{% if a.bloccato %}<span class="badge errore">respinto</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="muted">Nessun accesso registrato.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}

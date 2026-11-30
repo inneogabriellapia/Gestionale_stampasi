@@ -1,0 +1,22 @@
+{% extends "web/base.html" %}
+{% block titolo %}Utenti{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Utenti</h1><div class="sub">Ogni persona ha il proprio utente. Operatore: lavoro quotidiano · Responsabile: impostazioni e cancellazioni · Amministratore: anche gli utenti.</div></div>
+  <div class="actions"><a class="btn btn-primary" href="{% url 'web:utente_nuovo' %}"><svg class="i"><use href="#i-plus"/></svg>Nuovo utente</a></div>
+</div>
+<section class="card card-flush"><div class="table-wrap"><table class="tbl">
+  <thead><tr><th>Utente</th><th>Email</th><th>Ruolo</th><th>Stato</th><th>Ultimo accesso</th>{% if request.user.is_superuser %}<th></th>{% endif %}</tr></thead>
+  <tbody>{% for u in utenti %}
+  <tr data-href="{% url 'web:utente' u.pk %}">
+    <td><div style="display:flex;gap:10px;align-items:center"><span class="avatar">{{ u.username|first|upper }}</span>
+      <div class="cell-main"><a class="strong" href="{% url 'web:utente' u.pk %}">{{ u.get_full_name|default:u.username }}</a><span class="sub">{{ u.username }}</span></div></div></td>
+    <td>{{ u.email|default:"—" }}</td>
+    <td>{% if u.is_superuser %}<span class="badge b-info plain">Amministratore</span>{% elif u.is_staff %}<span class="badge plain">Responsabile</span>{% else %}<span class="badge plain">Operatore</span>{% endif %}</td>
+    <td>{% if u.is_active %}<span class="badge ok">attivo</span>{% else %}<span class="badge">disattivato</span>{% endif %}</td>
+    <td>{{ u.last_login|date:"d/m/Y H:i"|default:"mai" }}</td>
+    {% if request.user.is_superuser %}<td class="num">{% if u != request.user %}
+      <form method="post" action="{% url 'web:utente_elimina' u.pk %}" data-conferma="Rimuovere definitivamente l'utente {{ u.username }}? Non potrà più accedere al gestionale.">{% csrf_token %}
+        <button class="btn btn-danger btn-sm"><svg class="i i-sm"><use href="#i-trash"/></svg>Rimuovi</button></form>{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody>
+</table></div></section>
+{% endblock %}

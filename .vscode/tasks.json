@@ -1,0 +1,318 @@
+// Menu Terminal → Run Task… (Esegui attività): comandi pronti del gestionale
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Avvia il gestionale",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python avvia_server.py",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "2. Apri il gestionale nel browser",
+      "type": "shell",
+      "command": "Start-Process http://127.0.0.1:8000",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "3. Controlla collegamenti (database e Supabase)",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python manage.py stato_sistema",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "4. Installa aggiornamento (zip su Desktop o Download)",
+      "type": "shell",
+      "command": "$z = Get-ChildItem (Join-Path $HOME 'Desktop\\aggiornamento*.zip'),(Join-Path $HOME 'Downloads\\aggiornamento*.zip') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if (-not $z) { Write-Host 'Nessun file aggiornamento_*.zip sul Desktop o in Download'; exit 1 }; Write-Host ('Installo ' + $z.FullName); $t = Join-Path $env:TEMP 'agg_stampasi'; Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue; Expand-Archive -LiteralPath $z.FullName -DestinationPath $t -Force; Copy-Item -Path (Join-Path $t 'gestionale_stampasi\\*') -Destination . -Recurse -Force; Remove-Item $t -Recurse -Force; .venv\\Scripts\\pip install -q -r requirements.txt; .venv\\Scripts\\python manage.py migrate; Write-Host 'Aggiornamento installato: chiudi e riavvia il gestionale.'",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "5. Passa a PostgreSQL (crea database e copia i dati)",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python manage.py passa_a_postgres",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "6. OneDrive: analisi (conta file e spazio)",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python manage.py copia_onedrive --solo-analisi",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "7. OneDrive: copia tutto su Supabase",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python manage.py copia_onedrive",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "8. Backup del database adesso",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python manage.py backup_database",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "9. Sposta i documenti locali su Supabase",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python manage.py carica_su_s3",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "10. Crea un utente amministratore",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python manage.py createsuperuser",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true,
+        "clear": true
+      }
+    },
+    {
+      "label": "Prima installazione (ambiente e librerie)",
+      "type": "shell",
+      "command": "py -m venv .venv; .venv\\Scripts\\pip install -r requirements.txt; .venv\\Scripts\\python manage.py migrate; .venv\\Scripts\\python manage.py inizializza",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "Aggiorna librerie e database",
+      "type": "shell",
+      "command": ".venv\\Scripts\\pip install -r requirements.txt; .venv\\Scripts\\python manage.py migrate",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    },
+    {
+      "label": "Test automatici",
+      "type": "shell",
+      "command": ".venv\\Scripts\\python manage.py test web",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": false,
+        "clear": true
+      }
+    }
+  ]
+}

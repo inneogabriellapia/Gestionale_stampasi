@@ -1,0 +1,81 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Commessa {{ c.numero }}{% endblock %}
+{% block destinazione %}attiva{% endblock %}
+{% block contenuto %}
+<div class="breadcrumb"><a href="{% url 'web:commesse' %}">Commesse</a><span>/</span><span>{{ c.numero }}</span></div>
+<div class="page-head">
+  <div><h1>Commessa {{ c.numero }} <span class="badge plain" style="vertical-align:middle">{{ c.get_stato_display }}</span></h1>
+    <div class="sub">{{ c.cliente|default:"Cliente da indicare" }} · {{ c.data|date:"j F Y" }}{% if c.riferimento_cliente %} · ordine cliente {{ c.riferimento_cliente }}{% endif %}
+      {% if c.ordine_origine %} · ristampa di <a href="{{ c.ordine_origine.get_absolute_url }}">{{ c.ordine_origine.numero }}</a>{% endif %}</div></div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{{ modifica_url }}"><svg class="i"><use href="#i-edit"/></svg>Modifica</a>
+    <button type="button" class="btn btn-primary" data-apri-carica="attiva"><svg class="i"><use href="#i-file-out"/></svg>Carica fattura al cliente</button>
+  </div>
+</div>
+
+{% if c.da_verificare %}<div class="callout warn" style="margin-bottom:16px"><svg class="i"><use href="#i-alert"/></svg>
+  <span class="grow"><b>Da controllare:</b> {{ c.motivo_verifica|default:"registrato in automatico" }}. Verifica i dati (e l'azienda) con il documento, correggi se serve, poi segna come controllato.</span>
+  {% with giro=request.GET.giro %}
+  <form method="post" action="{% url 'web:segna_controllato' 'commessa' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% if giro %}{% url 'web:controlla_prossimo' %}{% else %}{{ request.path }}{% endif %}">
+    <button class="btn btn-primary btn-sm"><svg class="i i-sm"><use href="#i-check"/></svg>Controllato{% if giro %} e avanti{% endif %}</button></form>
+  {% if giro %}<a class="btn btn-secondary btn-sm" href="{% url 'web:controlla_prossimo' %}?salta=commessa-{{ c.pk }}">Salta</a>
+    <a class="btn btn-ghost btn-sm" href="{% url 'web:da_confermare' %}">Esci</a>{% endif %}{% endwith %}</div>{% endif %}
+<div class="grid g4">
+  <div class="card kpi"><div class="kpi-label">Valore ordine</div><div class="kpi-value">€ {{ c.totale|euro }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Ricavi fatturati</div><div class="kpi-value">€ {{ margine.ricavi|euro }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Costi fornitori</div><div class="kpi-value">€ {{ margine.costi|euro }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Margine</div><div class="kpi-value {{ margine.margine|classe_margine }}">€ {{ margine.margine|euro }}</div>
+    <div class="kpi-meta"><span>{{ margine.margine_percentuale|perc }} sui ricavi</span></div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <section class="card card-flush">
+    <div class="card-h" style="padding-bottom:12px"><h2>Ordine del cliente</h2><a class="small" href="{{ modifica_url }}">Modifica righe</a></div>
+    {% if righe_ordine %}
+    <div class="table-wrap"><table class="tbl compact">
+      <thead><tr><th>Descrizione</th><th class="num">Q.tà</th><th class="num">Prezzo</th><th class="num">Importo</th></tr></thead>
+      <tbody>{% for r in righe_ordine %}<tr><td>{% if r.prodotto %}{% if r.prodotto.url_sito %}<a class="mono" href="{{ r.prodotto.url_sito }}" target="_blank" rel="noopener">{{ r.prodotto.codice }}</a>{% else %}<span class="mono">{{ r.prodotto.codice }}</span>{% endif %} {% endif %}{{ r.descrizione }}</td>
+        <td class="num">{{ r.quantita|floatformat:"-3" }}</td><td class="num">{{ r.prezzo_unitario|euro:4 }}</td><td class="num strong">{{ r.importo|euro }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="empty"><h3>Nessuna riga</h3><p>Carica il PDF dell'ordine del cliente oppure aggiungi le righe a mano.</p></div>{% endif %}
+  </section>
+  <section class="card card-flush">
+    <div class="card-h" style="padding-bottom:12px"><h2>Ordini ai fornitori</h2></div>
+    {% if ordini_fornitore %}
+    <ul class="list">{% for o in ordini_fornitore %}
+      <li><span class="ico"><svg class="i"><use href="#i-truck"/></svg></span>
+        <span class="grow"><span class="title">{{ o.fornitore }}</span>
+          <div class="meta">{% if o.documento %}<a href="{{ o.documento.url }}" target="_blank" rel="noopener">{{ o.numero_fornitore }}</a>{% else %}{{ o.numero_fornitore }}{% endif %} · {{ o.data|date:"d/m/Y" }} · {% for r in o.righe.all %}{{ r.descrizione|truncatechars:24 }} × {{ r.quantita|floatformat:"-3" }}{% if not forloop.last %}, {% endif %}{% endfor %}</div></span>
+        <span class="num strong">€ {{ o.totale|euro }}</span><span class="badge plain">{{ o.get_stato_display }}</span></li>{% endfor %}
+    </ul>
+    {% else %}<div class="empty"><h3>Nessun ordine</h3><p>Le conferme d'ordine dei fornitori si collegano da sole quando le carichi.</p></div>{% endif %}
+  </section>
+</div>
+
+<section class="card card-flush" style="margin-top:16px">
+  <div class="card-h" style="padding-bottom:12px"><h2>Fatture collegate</h2><span class="muted small">Vendite in verde, acquisti in rosso</span></div>
+  {% if righe_fattura %}
+  <div class="table-wrap"><table class="tbl compact">
+    <thead><tr><th>Documento</th><th>Data</th><th>Azienda</th><th>Riga</th><th class="num">Importo</th></tr></thead>
+    <tbody>{% for r in righe_fattura %}
+    <tr data-href="{{ r.fattura.get_absolute_url }}"><td><a href="{{ r.fattura.get_absolute_url }}">{{ r.fattura.numero }}</a> <span class="badge plain {% if r.fattura.direzione == 'attiva' %}b-success{% else %}b-warning{% endif %}">{% if r.fattura.direzione == "attiva" %}vendita{% else %}acquisto{% endif %}</span></td>
+      <td>{{ r.fattura.data|date:"d/m/Y" }}</td><td>{{ r.fattura.controparte }}</td>
+      <td class="muted">{{ r.codice_articolo }} {{ r.descrizione|truncatechars:56 }}</td>
+      <td class="num {% if r.fattura.direzione == 'passiva' %}neg{% else %}pos{% endif %}">{{ r.imponibile|euro }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="empty"><h3>Nessuna fattura</h3><p>Quando la fattura al cliente è pronta, trascina il PDF qui.</p></div>{% endif %}
+</section>
+
+<section class="card" style="margin-top:16px">
+  <div class="card-h"><h2>Visual, foto campione e allegati</h2></div>
+  <div class="card-b">
+  {% if allegati %}
+    <div class="thumbs">{% for a in allegati %}
+      <a class="thumb" href="{{ a.file.url }}" target="_blank" rel="noopener">
+        {% if a.file.name|lower|slice:"-4:" == ".jpg" or a.file.name|lower|slice:"-4:" == ".png" or a.file.name|lower|slice:"-5:" == ".jpeg" %}<img src="{{ a.file.url }}" alt="{{ a.get_tipo_display }}" loading="lazy">
+        {% else %}<span class="ph"><svg class="i i-lg"><use href="#i-doc"/></svg></span>{% endif %}
+        <div class="cap"><strong>{{ a.get_tipo_display }}</strong><br>{{ a.data|date:"d/m/Y" }}</div></a>{% endfor %}</div>
+  {% else %}<p class="muted">Nessun allegato. I visual con il numero di commessa nel nome si collegano da soli.</p>{% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,147 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Cruscotto{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div>
+    <h1>{{ saluto }}{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}</h1>
+    <div class="sub">Ecco come va StampaSi · {{ oggi|date:"l j F Y" }}</div>
+  </div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{% url 'web:margini' %}"><svg class="i"><use href="#i-chart"/></svg>Analisi margini</a>
+  </div>
+</div>
+
+<div class="grid g4">
+  <a class="card todo {% if n_da_controllare %}warn{% else %}ok{% endif %}" href="{% url 'web:da_confermare' %}">
+    <span class="ico"><svg class="i"><use href="#i-inbox"/></svg></span>
+    <span><span class="n">{{ n_da_controllare }}</span><div class="t">documenti da controllare</div></span>
+    <svg class="i go"><use href="#i-arrow"/></svg></a>
+  <a class="card todo {% if n_codici %}info{% else %}ok{% endif %}" href="{% url 'web:matching' %}">
+    <span class="ico"><svg class="i"><use href="#i-link"/></svg></span>
+    <span><span class="n">{{ n_codici }}</span><div class="t">codici fornitore da abbinare</div></span>
+    <svg class="i go"><use href="#i-arrow"/></svg></a>
+  <a class="card todo {% if n_ue %}info{% else %}ok{% endif %}" href="{% url 'web:fascicolo' %}">
+    <span class="ico"><svg class="i"><use href="#i-printer"/></svg></span>
+    <span><span class="n">{{ n_ue }}</span><div class="t">fatture UE da timbrare questo mese</div></span>
+    <svg class="i go"><use href="#i-arrow"/></svg></a>
+  <a class="card todo {% if commesse_aperte %}info{% else %}ok{% endif %}" href="{% url 'web:commesse' %}?da_fatturare=1">
+    <span class="ico"><svg class="i"><use href="#i-briefcase"/></svg></span>
+    <span><span class="n">{{ commesse_aperte }}</span><div class="t">commesse con costi da fatturare</div></span>
+    <svg class="i go"><use href="#i-arrow"/></svg></a>
+</div>
+
+{% if storico.consiglio %}
+<section class="card consiglio" style="margin-top:16px"><div class="card-b" style="display:flex;gap:14px;align-items:flex-start">
+  <span class="ico" style="color:var(--danger)"><svg class="i"><use href="#i-sparkle"/></svg></span>
+  <div class="grow"><div class="strong">Secondo i numeri, conviene investire di più su <span style="color:var(--danger)">{{ storico.consiglio.nome }}</span></div>
+    <div class="muted small" style="margin-top:4px">Margine {{ storico.consiglio.margine_percentuale }}% sulle vendite{% if storico.consiglio.media is not None %} (media aziendale {{ storico.consiglio.media }}%){% endif %} ·
+      € {{ storico.consiglio.margine|euro:0 }} di margine su € {{ storico.consiglio.ricavi|euro:0 }} di ricavi dal {{ storico.inizio|date:"d/m/Y" }}{% if storico.consiglio.crescita is not None %} · ricavi ultimi 3 mesi {% if storico.consiglio.crescita >= 0 %}+{% endif %}{{ storico.consiglio.crescita }}% rispetto ai 3 precedenti{% endif %}.
+      È un'indicazione calcolata dai dati: valutala insieme a quello che sai del mercato.</div></div>
+  <a class="btn btn-secondary btn-sm" href="{% url 'web:scheda_elenco' 'categorie' %}">Vedi categorie</a>
+</div></section>
+{% elif storico.inizio %}
+<section class="card" style="margin-top:16px"><div class="card-b muted small">Per consigliarti su quale categoria investire servono vendite e acquisti dello <b>stesso periodo</b> (oggi le vendite caricate e le fatture dei fornitori sono di anni diversi). Il consiglio compare da solo quando nel gestionale ci sono vendite dello stesso periodo degli acquisti.</div></section>
+{% endif %}
+
+{% if storico.inizio %}
+<div class="section-title"><h2>Dalla prima fattura a oggi</h2><span class="muted small">dal {{ storico.inizio|date:"d/m/Y" }} al {{ oggi|date:"d/m/Y" }} · ricavi meno i costi delle stesse commesse</span></div>
+<div class="grid g4">
+  <div class="card kpi"><div class="kpi-label">Ricavi</div><div class="kpi-value">€ {{ storico.totale.ricavi|euro:0 }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Costi</div><div class="kpi-value">€ {{ storico.totale.costi|euro:0 }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Margine</div><div class="kpi-value {{ storico.totale.margine|classe_margine }}">€ {{ storico.totale.margine|euro:0 }}</div>
+    <div class="kpi-meta"><span>{% if storico.totale.margine_percentuale is not None %}{{ storico.totale.margine_percentuale }}% sui ricavi{% endif %}</span></div></div>
+  <div class="card kpi" title="Fatture dei fornitori non collegate a una vendita: non entrano nel margine finché non arriva la vendita"><div class="kpi-label">Acquisti non ancora venduti</div><div class="kpi-value">€ {{ storico.acquisti|euro:0 }}</div></div>
+</div>
+<section class="card" style="margin-top:16px">
+  <div class="card-h"><h2>Andamento mese per mese</h2><a class="small" href="{% url 'web:margini' %}?vista=intervallo&data_da={{ storico.inizio|date:'Y-m-d' }}&data_a={{ oggi|date:'Y-m-d' }}&gruppo=categoria&granularita=mese&criterio=vendite">Dettaglio</a></div>
+  <div class="card-b" style="overflow-x:auto">{% include "web/_grafico.html" with g=grafico_storico %}</div>
+</section>
+{% endif %}
+
+<div class="section-title"><h2>Margine</h2><span class="muted small">Ricavi delle vendite meno i costi delle stesse commesse</span></div>
+<div class="grid g4">
+  {% for p in periodi %}
+  <a class="card kpi" href="{{ p.url }}">
+    <div class="kpi-label">{{ p.nome }} <span style="margin-left:auto">{% if p.da != p.a %}{{ p.da|date:"d/m" }} – {{ p.a|date:"d/m" }}{% else %}{{ p.da|date:"d/m" }}{% endif %}</span></div>
+    <div class="kpi-value {{ p.t.margine|classe_margine }}">€ {{ p.t.margine|euro }}</div>
+    <div class="kpi-bar" title="Ricavi e costi"><span style="width:{{ p.quota_ricavi }}%;background:var(--c-ricavi)"></span><span style="flex:1;background:{% if p.vuoto %}var(--surface-3){% else %}var(--c-costi){% endif %}"></span></div>
+    <div class="kpi-meta"><span>Ricavi € {{ p.t.ricavi|euro:0 }}</span><span>Costi € {{ p.t.costi|euro:0 }}</span></div>
+    {% if p.acquisti %}<div class="kpi-meta" style="margin-top:6px" title="Fatture dei fornitori del periodo non collegate a una commessa già venduta: non entrano nel margine finché non arriva la vendita"><span>Acquisti non ancora venduti</span><span>€ {{ p.acquisti|euro:0 }}</span></div>{% endif %}
+    <div class="kpi-meta" style="margin-top:6px">
+      {% if p.variazione is not None %}<span class="delta {% if p.variazione > 0 %}up{% elif p.variazione < 0 %}down{% else %}flat{% endif %}">{% if p.variazione > 0 %}+{% endif %}{{ p.variazione }}%</span>{% else %}<span class="delta flat">—</span>{% endif %}
+      <span>vs {{ p.etichetta_prec }}</span></div>
+  </a>
+  {% endfor %}
+</div>
+
+<div class="grid g-2-1" style="margin-top:16px">
+  <section class="card">
+    <div class="card-h"><h2>Andamento · ultime 12 settimane</h2><a class="small" href="{% url 'web:margini' %}?granularita=settimana&gruppo=categoria">Dettaglio</a></div>
+    <div class="card-b">{% include "web/_grafico.html" with g=grafico %}</div>
+  </section>
+  <section class="card">
+    <div class="card-h"><h2>Liquidità</h2></div>
+    <div class="card-b stack">
+      <div>
+        <div class="kpi-label"><svg class="i i-sm"><use href="#i-file-out"/></svg>Da incassare dai clienti</div>
+        <div class="kpi-value">€ {{ tot_da_incassare|euro }}</div>
+        <div class="kpi-meta"><span>{{ n_da_incassare }} fatture aperte</span>{% if scadute_attive %}<span class="badge b-danger">{{ scadute_attive }} scadute</span>{% endif %}</div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:16px">
+        <div class="kpi-label"><svg class="i i-sm"><use href="#i-file-in"/></svg>Fatture fornitori senza pagamento registrato</div>
+        <div class="kpi-value">€ {{ tot_da_pagare|euro }}</div>
+        <div class="kpi-meta"><span>{{ n_da_pagare }} fatture · si azzerano registrando i pagamenti o con "Segna saldate"</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <section class="card card-flush">
+    <div class="card-h" style="padding-bottom:12px"><h2>Scadenze entro 14 giorni</h2></div>
+    {% if scadenze %}
+    <ul class="list">
+      {% for f in scadenze %}
+      <li><span class="ico {% if f.direzione == 'passiva' %}in{% else %}out{% endif %}"><svg class="i"><use href="#i-{% if f.direzione == 'passiva' %}file-in{% else %}file-out{% endif %}"/></svg></span>
+        <span class="grow"><a class="title" href="{{ f.get_absolute_url }}">{{ f.controparte }}</a>
+          <div class="meta">{% if f.direzione == 'passiva' %}pagamento non registrato{% else %}da incassare{% endif %} · {{ f.numero }}</div></span>
+        <span class="num"><strong>€ {{ f.residuo|euro }}</strong>
+          <div class="small {% if f.data_scadenza < oggi and f.direzione == 'attiva' %}neg{% else %}muted{% endif %}">{% if f.data_scadenza < oggi %}scadenza {% endif %}{{ f.data_scadenza|date:"d/m" }}</div></span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-check"/></svg></div><h3>Nessuna scadenza</h3><p>Niente da pagare o incassare nelle prossime due settimane.</p></div>{% endif %}
+  </section>
+  <section class="card card-flush">
+    <div class="card-h" style="padding-bottom:12px"><h2>Margine per categoria</h2>
+      <div class="seg" data-schede="cat-periodo">{% for p in periodi %}<a href="#" data-scheda="cat-{{ forloop.counter }}" class="{% if forloop.counter == 3 %}on{% endif %}">{{ p.nome|cut:"Questa "|cut:"Questo "|cut:"Quest'"|capfirst }}</a>{% endfor %}</div></div>
+    {% for p in periodi %}
+    <div data-pannello="cat-{{ forloop.counter }}" {% if forloop.counter != 3 %}hidden{% endif %}>
+    {% if p.categorie %}
+    <div class="table-wrap"><table class="tbl compact">
+      <thead><tr><th>Categoria</th><th class="num">Ricavi</th><th class="num">Costi</th><th class="num">Margine</th><th class="num">Margine %</th></tr></thead>
+      <tbody>{% for v in p.categorie %}
+        <tr><td class="strong">{{ v.etichetta }}</td><td class="num">{{ v.ricavi|euro }}</td><td class="num">{{ v.costi|euro }}</td>
+          <td class="num strong {{ v.margine|classe_margine }}">{{ v.margine|euro }}</td><td class="num">{{ v.margine_percentuale|perc }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><td>Totale</td><td class="num">{{ p.t.ricavi|euro }}</td><td class="num">{{ p.t.costi|euro }}</td>
+        <td class="num strong {{ p.t.margine|classe_margine }}">{{ p.t.margine|euro }}</td><td class="num">{{ p.t.margine_percentuale|perc }}</td></tr></tfoot>
+    </table></div>
+    {% else %}<div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-chart"/></svg></div><h3>Nessun movimento</h3><p>{{ p.nome }}: nessuna vendita con costi collegati.</p></div>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+</div>
+
+<section class="card card-flush" style="margin-top:16px">
+  <div class="card-h" style="padding-bottom:12px"><h2>Ultimi documenti registrati</h2><a class="small" href="{% url 'web:fatture' %}">Tutte le fatture</a></div>
+  {% if ultime %}
+  <ul class="list">{% for f in ultime %}
+    <li><span class="ico {% if f.direzione == 'passiva' %}in{% else %}out{% endif %}"><svg class="i"><use href="#i-{% if f.direzione == 'passiva' %}file-in{% else %}file-out{% endif %}"/></svg></span>
+      <span class="grow"><a class="title" href="{{ f.get_absolute_url }}">{{ f.controparte }} · {{ f.numero }}</a>
+        <div class="meta">{{ f.get_tipo_documento_display|slice:"5:" }} {% if f.direzione == 'passiva' %}ricevuta{% else %}emessa{% endif %} il {{ f.data|date:"d/m/Y" }} · registrata {{ f.creato_il|timesince }} fa</div></span>
+      <span class="num"><strong>€ {{ f.totale|euro }}</strong></span>
+      {% with e=f.etichetta_pagamento %}<span class="badge {{ e.0 }}">{{ e.1 }}</span>{% endwith %}</li>{% endfor %}
+  </ul>
+  {% else %}<div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-upload"/></svg></div><h3>Nessun documento</h3><p>Trascina qui i PDF delle fatture o degli ordini: vengono letti e registrati da soli.</p>
+    <button type="button" class="btn btn-primary" data-apri-carica="auto">Carica documenti</button></div>{% endif %}
+</section>
+{% endblock %}

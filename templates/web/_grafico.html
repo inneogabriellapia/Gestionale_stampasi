@@ -1,0 +1,15 @@
+{% load gest l10n %}{% if g %}{% localize off %}<svg class="chart" viewBox="0 0 {{ g.larghezza }} {{ g.altezza }}" role="img" aria-label="Grafico ricavi, costi e margine">
+  {% for t in g.tacche %}<line class="grid-line" x1="{{ g.sx }}" x2="{{ g.larghezza }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+  <text class="tick" x="{{ g.sx|add:'-8' }}" y="{{ t.y }}" text-anchor="end" dominant-baseline="middle">{{ t.testo }}</text>{% endfor %}
+  <line class="zero" x1="{{ g.sx }}" x2="{{ g.larghezza }}" y1="{{ g.zero }}" y2="{{ g.zero }}"/>
+  {% for c in g.colonne %}
+  <g><title>{{ c.titolo }} — ricavi € {{ c.ricavi|euro }} · costi € {{ c.costi|euro }} · margine € {{ c.margine|euro }}</title>
+    <rect class="bar-r" x="{{ c.xr }}" y="{{ c.yr }}" width="{{ c.w }}" height="{{ c.hr }}" rx="3"/>
+    <rect class="bar-c" x="{{ c.xc }}" y="{{ c.yc }}" width="{{ c.w }}" height="{{ c.hc }}" rx="3"/>
+    <text class="tick" x="{{ c.xl }}" y="{{ g.etichetta_y }}" text-anchor="middle">{{ c.etichetta }}</text></g>
+  {% endfor %}
+  <polyline class="line-m" points="{{ g.punti }}"/>
+  {% for p in g.punti_lista %}<circle class="dot-m" cx="{{ p.0 }}" cy="{{ p.1 }}" r="3"/>{% endfor %}
+</svg>{% endlocalize %}
+<div class="legend" style="margin-top:10px"><span><i class="r"></i>Ricavi</span><span><i class="c"></i>Costi</span><span><i class="m"></i>Margine</span></div>
+{% endif %}

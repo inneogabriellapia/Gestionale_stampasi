@@ -1,0 +1,22 @@
+{% load gest %}{% if l.stato != "fermo" %}
+<section class="card" style="margin-bottom:16px" {% if l.attivo %}data-ricarica="3"{% endif %}><div class="card-b">
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <div class="grow"><b>{{ l.titolo }}</b> · <span class="muted">{% if l.attivo %}in corso{% elif l.in_pausa %}in pausa{% elif l.stato == "fermato" %}fermato{% elif l.stato == "errore" %}errore{% else %}finito{% endif %}</span>
+      <div class="muted small">{{ l.messaggio }}</div></div>
+    <div class="kpi-value" style="margin:0">{{ l.percentuale }}%</div>
+    {% if l.attivo or l.in_pausa %}
+    <div style="display:flex;gap:8px">
+      <form method="post" action="{% url 'web:lavoro' l.chiave %}" style="display:inline">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        {% if l.attivo %}<input type="hidden" name="azione" value="stoppa"><button class="btn btn-secondary">Stoppa</button>
+        {% else %}<input type="hidden" name="azione" value="riprendi"><button class="btn btn-primary"><svg class="i"><use href="#i-sparkle"/></svg>Riprendi</button>{% endif %}
+      </form>
+      <form method="post" action="{% url 'web:lavoro' l.chiave %}" style="display:inline" data-conferma="Fermare del tutto? (Per una pausa usa Stoppa)">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}"><input type="hidden" name="azione" value="ferma">
+        <button class="btn btn-danger"><svg class="i"><use href="#i-x"/></svg>Ferma</button>
+      </form>
+    </div>{% endif %}
+  </div>
+  <div class="kpi-bar" style="margin-top:10px"><span style="width:{{ l.percentuale }}%;background:{% if l.in_pausa %}var(--warning){% else %}var(--primary){% endif %}"></span></div>
+</div></section>
+{% endif %}

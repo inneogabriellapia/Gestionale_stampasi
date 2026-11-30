@@ -1,0 +1,8 @@
+Django>=5.1,<6
+pdfplumber>=0.11
+pypdf>=4.0
+reportlab>=4.0
+waitress>=3.0          # server per l'uso in rete da più computer (funziona anche su Windows)
+whitenoise>=6.6        # fornisce grafica e fogli di stile
+psycopg[binary]>=3.1   # collegamento a PostgreSQL
+openpyxl>=3.1         # lettura del catalogo prodotti da Excel

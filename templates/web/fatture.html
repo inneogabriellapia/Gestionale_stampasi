@@ -1,0 +1,68 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}{% if filtri.direzione == "attiva" %}Fatture emesse{% else %}Fatture ricevute{% endif %}{% endblock %}
+{% block destinazione %}{% if filtri.direzione == "attiva" %}attiva{% elif filtri.direzione == "passiva" %}passiva{% else %}auto{% endif %}{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div>
+    <h1>{% if filtri.direzione == "attiva" %}Fatture emesse{% elif filtri.direzione == "passiva" %}Fatture ricevute{% else %}Fatture{% endif %}</h1>
+    <div class="sub">{{ pagina.paginator.count }} documenti · <b>imponibile (senza IVA) € {{ totali.imponibile|euro }}</b> · totale con IVA € {{ totali.totale|euro }}{% if totali.integrazione %} · IVA da integrare € {{ totali.integrazione|euro }}{% endif %}</div>
+  </div>
+  <div class="actions">
+    {% if filtri.direzione == "passiva" %}<a class="btn btn-secondary" href="{% url 'web:fascicolo' %}"><svg class="i"><use href="#i-printer"/></svg>Stampa timbrate</a>{% endif %}
+    <button type="button" class="btn btn-primary" data-apri-carica="{{ filtri.direzione|default:'auto' }}"><svg class="i"><use href="#i-upload"/></svg>Carica {% if filtri.direzione == "attiva" %}fatture emesse{% else %}fatture{% endif %}</button>
+  </div>
+</div>
+
+{% if request.user.is_staff and filtri.direzione %}
+<details class="card" style="margin-bottom:16px"><summary class="card-b"><b>Segna come saldate</b> le fatture già pagate (utile per lo storico importato)</summary>
+  <form method="post" class="card-b actions">{% csrf_token %}
+    <input type="hidden" name="azione" value="segna_saldate"><input type="hidden" name="direzione" value="{{ filtri.direzione }}">
+    <label class="field"><span class="lbl">Con scadenza fino al</span><input type="date" name="fino_al" required></label>
+    <button class="btn btn-secondary"><svg class="i"><use href="#i-check"/></svg>Segna saldate</button>
+    <span class="muted small">Tutte le fatture {% if filtri.direzione == "attiva" %}emesse{% else %}ricevute{% endif %} non saldate con scadenza (o data, se manca) entro quel giorno.</span>
+  </form></details>
+{% endif %}
+<section class="card card-flush" data-destinazione-zona="{{ filtri.direzione|default:'auto' }}">
+  <form class="toolbar" data-auto>
+    <input type="hidden" name="direzione" value="{{ filtri.direzione }}">
+    <label class="field grow"><span class="lbl">Cerca</span><input name="q" value="{{ filtri.q }}" placeholder="Numero, azienda, commessa…"></label>
+    <label class="field"><span class="lbl">Dal</span><input type="date" name="da" value="{{ filtri.da }}"></label>
+    <label class="field"><span class="lbl">Al</span><input type="date" name="a" value="{{ filtri.a }}"></label>
+    <label class="field"><span class="lbl">Pagamento</span><select name="stato">
+      <option value="">Tutte</option>
+      <option value="aperte" {% if filtri.stato == "aperte" %}selected{% endif %}>Non saldate</option>
+      <option value="scadute" {% if filtri.stato == "scadute" %}selected{% endif %}>Scadute</option>
+      <option value="pagate" {% if filtri.stato == "pagate" %}selected{% endif %}>Saldate</option></select></label>
+    <button class="btn btn-secondary"><svg class="i"><use href="#i-filter"/></svg>Filtra</button>
+  </form>
+  {% if pagina %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Documento</th><th>{% if filtri.direzione == "attiva" %}Cliente{% else %}Fornitore{% endif %}</th><th>Data</th>
+      {% if filtri.direzione == "passiva" %}<th class="num">Prot.</th>{% endif %}<th>Commesse</th>
+      <th class="num">Imponibile (senza IVA)</th><th class="num">Totale con IVA</th><th>Scadenza</th><th>Stato</th></tr></thead>
+    <tbody>
+    {% for f in pagina %}
+    <tr data-href="{{ f.get_absolute_url }}">
+      <td><div class="cell-main"><a class="strong" href="{{ f.get_absolute_url }}">{{ f.numero }}</a>
+        <span class="sub">{% if f.tipo_documento == "TD04" %}Nota di credito{% else %}Fattura{% endif %}{% if f.reverse_charge %} · UE{% endif %}</span></div></td>
+      <td>{{ f.controparte }}</td>
+      <td>{{ f.data|date:"d/m/Y" }}</td>
+      {% if filtri.direzione == "passiva" %}<td class="num muted">{{ f.protocollo|default:"" }}</td>{% endif %}
+      <td class="muted small">{{ f.riferimento_esterno|truncatechars:34 }}</td>
+      <td class="num strong">{{ f.imponibile|euro }}</td>
+      <td class="num muted">{{ f.totale|euro }}{% if f.reverse_charge %}<div class="sub">+ IVA da integrare {{ f.iva_integrazione|euro }}</div>{% endif %}</td>
+      <td class="{% if f.direzione == 'attiva' and f.data_scadenza and f.data_scadenza < oggi_data and f.stato_pagamento != 'pagata' %}neg{% endif %}">{{ f.data_scadenza|date:"d/m/Y" }}</td>
+      <td>{% with e=f.etichetta_pagamento %}<span class="badge {{ e.0 }}">{{ e.1 }}</span>{% endwith %}{% if f.da_verificare %} <span class="badge b-warning plain" title="{{ f.motivo_verifica }}">da controllare</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "web/_pager.html" %}
+  {% else %}
+  <div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-{% if filtri.direzione == 'attiva' %}file-out{% else %}file-in{% endif %}"/></svg></div>
+    <h3>Nessuna fattura{% if filtri.q or filtri.stato or filtri.da %} con questi filtri{% endif %}</h3>
+    <p>Trascina qui i PDF o gli XML: il programma legge numero, data, importi e azienda e li registra da solo.</p>
+    <button type="button" class="btn btn-primary" data-apri-carica="{{ filtri.direzione|default:'auto' }}">Carica fatture</button></div>
+  {% endif %}
+</section>
+{% endblock %}

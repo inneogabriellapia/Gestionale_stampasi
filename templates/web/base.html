@@ -1,0 +1,184 @@
+{% load static %}<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block titolo %}Gestionale{% endblock %} · StampaSi</title>
+  <script src="{% static 'tema.js' %}"></script>
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+  <script src="{% static 'app.js' %}" defer></script>
+  {% block testa %}{% endblock %}
+</head>
+<body data-destinazione="{% block destinazione %}auto{% endblock %}" data-importa-url="{% url 'web:importa' %}">
+{% include "web/_icone.html" %}
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+<form id="csrf-form" hidden>{% csrf_token %}</form>
+{% firstof sezione_forzata sezione as sez %}
+
+<div class="app" id="app">
+  <aside class="sidebar" id="menu" aria-label="Menu principale">
+    <div class="sb-brand">
+      <span class="sb-logo" aria-hidden="true">S</span>
+      <span class="sb-name">StampaSi<small>Gestionale</small></span>
+    </div>
+    <nav class="sb-nav">
+      <a class="sb-link {% if sez == 'cruscotto' %}active{% endif %}" href="{% url 'web:cruscotto' %}" title="Cruscotto">
+        <svg class="i"><use href="#i-home"/></svg><span class="sb-text">Cruscotto</span></a>
+      <a class="sb-link {% if sez == 'controllo' %}active{% endif %}" href="{% url 'web:da_confermare' %}" title="Da controllare">
+        <svg class="i"><use href="#i-inbox"/></svg><span class="sb-text">Da controllare</span>
+        {% if n_da_controllare %}<span class="sb-badge">{{ n_da_controllare }}</span>{% endif %}</a>
+
+      <div class="sb-label">Documenti</div>
+      <a class="sb-link {% if sez == 'ricevute' %}active{% endif %}" href="{% url 'web:fatture' %}?direzione=passiva" title="Fatture ricevute">
+        <svg class="i"><use href="#i-file-in"/></svg><span class="sb-text">Fatture ricevute</span>
+</a>
+      <a class="sb-link {% if sez == 'emesse' %}active{% endif %}" href="{% url 'web:fatture' %}?direzione=attiva" title="Fatture emesse">
+        <svg class="i"><use href="#i-file-out"/></svg><span class="sb-text">Fatture emesse</span></a>
+      <a class="sb-link {% if sez == 'commesse' %}active{% endif %}" href="{% url 'web:commesse' %}" title="Commesse">
+        <svg class="i"><use href="#i-briefcase"/></svg><span class="sb-text">Commesse</span></a>
+      <a class="sb-link {% if sez == 'ordini-fornitore' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'ordini-fornitore' %}" title="Ordini a fornitori">
+        <svg class="i"><use href="#i-truck"/></svg><span class="sb-text">Ordini a fornitori</span></a>
+      <a class="sb-link {% if sez == 'timbrate' %}active{% endif %}" href="{% url 'web:fascicolo' %}" title="Stampa timbrate">
+        <svg class="i"><use href="#i-printer"/></svg><span class="sb-text">Stampa timbrate</span></a>
+      {% if ha_archivio %}<a class="sb-link {% if sez == 'archivio' %}active{% endif %}" href="{% url 'web:archivio' %}" title="Archivio OneDrive">
+        <svg class="i"><use href="#i-inbox"/></svg><span class="sb-text">Archivio OneDrive</span></a>{% endif %}
+      {% if ha_archivio and request.user.is_staff and modo_locale %}<a class="sb-link {% if sez == 'importa_onedrive' %}active{% endif %}" href="{% url 'web:importa_onedrive' %}" title="Leggi da OneDrive">
+        <svg class="i"><use href="#i-sparkle"/></svg><span class="sb-text">Leggi da OneDrive</span></a>{% endif %}
+
+      <div class="sb-label">Analisi</div>
+      <a class="sb-link {% if sez == 'margini' %}active{% endif %}" href="{% url 'web:margini' %}" title="Margini">
+        <svg class="i"><use href="#i-chart"/></svg><span class="sb-text">Margini</span></a>
+      <a class="sb-link {% if sez == 'matching' %}active{% endif %}" href="{% url 'web:matching' %}" title="Matching codici">
+        <svg class="i"><use href="#i-link"/></svg><span class="sb-text">Matching codici</span>
+        {% if n_codici %}<span class="sb-badge">{{ n_codici }}</span>{% endif %}</a>
+
+      <div class="sb-label">Archivi</div>
+      <a class="sb-link {% if sez == 'clienti' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'clienti' %}" title="Clienti">
+        <svg class="i"><use href="#i-users"/></svg><span class="sb-text">Clienti</span></a>
+      <a class="sb-link {% if sez == 'fornitori' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'fornitori' %}" title="Fornitori">
+        <svg class="i"><use href="#i-building"/></svg><span class="sb-text">Fornitori</span></a>
+      <a class="sb-link {% if sez == 'prodotti' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'prodotti' %}" title="Prodotti">
+        <svg class="i"><use href="#i-box"/></svg><span class="sb-text">Prodotti</span></a>
+      <a class="sb-link {% if sez == 'categorie' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'categorie' %}" title="Categorie">
+        <svg class="i"><use href="#i-tag"/></svg><span class="sb-text">Categorie</span></a>
+
+      {% if request.user.is_staff %}
+      <div class="sb-label">Impostazioni</div>
+      <a class="sb-link {% if sez == 'regole' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'regole' %}" title="Regole di matching">
+        <svg class="i"><use href="#i-sliders"/></svg><span class="sb-text">Regole di matching</span></a>
+      <a class="sb-link {% if sez == 'azienda' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'azienda' %}" title="Dati azienda">
+        <svg class="i"><use href="#i-store"/></svg><span class="sb-text">Dati azienda</span></a>
+      {% if onedrive_attivo or ha_archivio %}<a class="sb-link {% if sez == 'onedrive' %}active{% endif %}" href="{% url 'web:onedrive' %}" title="Copia da OneDrive">
+        <svg class="i"><use href="#i-upload"/></svg><span class="sb-text">Copia da OneDrive</span></a>{% endif %}
+      <a class="sb-link {% if sez == 'rete' %}active{% endif %}" href="{% url 'web:rete' %}" title="Rete e computer">
+        <svg class="i"><use href="#i-network"/></svg><span class="sb-text">Rete e computer</span></a>
+      {% if request.user.is_superuser %}
+      <a class="sb-link {% if sez == 'utenti' %}active{% endif %}" href="{% url 'web:utenti' %}" title="Utenti">
+        <svg class="i"><use href="#i-user"/></svg><span class="sb-text">Utenti</span></a>
+      {% endif %}
+      <a class="sb-link {% if sez == 'registro' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'registro' %}" title="Registro operazioni">
+        <svg class="i"><use href="#i-history"/></svg><span class="sb-text">Registro operazioni</span></a>
+      {% endif %}
+    </nav>
+    <div class="sb-footer">
+      <a class="sb-link {% if sez == 'aiuto' %}active{% endif %}" href="{% url 'web:aiuto' %}" title="Guida">
+        <svg class="i"><use href="#i-doc"/></svg><span class="sb-text">Guida e aiuto</span></a>
+      <button type="button" class="sb-link sb-button solo-desktop" id="riduci-menu" title="Riduci / espandi il menu">
+        <svg class="i"><use href="#i-panel"/></svg><span class="sb-text">Riduci menu</span></button>
+      <div class="sb-text muted small" style="padding:4px 12px">Versione {{ versione }}</div>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button type="button" class="btn btn-ghost btn-icon solo-mobile" id="apri-menu" aria-label="Apri il menu" aria-controls="menu">
+        <svg class="i"><use href="#i-menu"/></svg></button>
+      <form class="tb-search" action="{% url 'web:cerca' %}" role="search">
+        <svg class="i"><use href="#i-search"/></svg>
+        <label class="sr" for="cerca-globale">Cerca</label>
+        <input id="cerca-globale" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Cerca fatture, commesse, clienti, prodotti…" autocomplete="off">
+        <span class="kbd">/</span>
+      </form>
+      <div class="tb-right">
+        <button type="button" class="btn btn-primary" id="apri-carica"><svg class="i"><use href="#i-upload"/></svg><span class="lbl-lunga">Carica documenti</span></button>
+        <button type="button" class="btn btn-ghost btn-icon" id="apri-aiuto" title="Aiuto su questa pagina (tasto ?)" aria-label="Aiuto" aria-controls="pannello-aiuto">
+          <span style="font-weight:700;font-size:16px">?</span></button>
+        <button type="button" class="btn btn-ghost btn-icon" id="cambia-tema" title="Tema chiaro / scuro" aria-label="Tema chiaro o scuro">
+          <svg class="i"><use href="#i-moon"/></svg></button>
+        <details class="menu">
+          <summary class="avatar" aria-label="Menu utente">{{ request.user.get_username|first|upper }}</summary>
+          <div class="menu-pop">
+            <div class="who"><strong>{{ request.user.get_full_name|default:request.user.get_username }}</strong>
+              <div class="muted">{% if request.user.is_superuser %}Amministratore{% elif request.user.is_staff %}Responsabile{% else %}Operatore{% endif %} · IP {{ ip_client }}</div></div>
+            {% if request.user.is_superuser %}<a href="{% url 'web:utente' request.user.pk %}"><svg class="i"><use href="#i-user"/></svg>Il mio profilo e password</a>{% endif %}
+            <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button><svg class="i"><use href="#i-logout"/></svg>Esci</button></form>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <main class="content" id="contenuto">
+      {% for a in avvisi %}<div class="callout avviso-fisso" role="status" style="margin-bottom:12px;align-items:center">
+        <svg class="i"><use href="#i-building"/></svg>
+        <span class="grow">{{ a.testo }} {% if a.link %}<a href="{{ a.link }}">{% if a.tipo == "vendite_sito" %}Vedi i margini{% else %}Vedi i fornitori nuovi{% endif %}</a>{% endif %}</span>
+        <form method="post" action="{% url 'web:chiudi_avviso' a.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="btn btn-ghost btn-sm" title="Chiudi" aria-label="Chiudi l'avviso"><svg class="i i-sm"><use href="#i-x"/></svg></button></form>
+      </div>{% endfor %}
+      {% if messages %}<ul class="flash">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+      {% block contenuto %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<aside class="help-drawer" id="pannello-aiuto" hidden aria-label="Aiuto">
+  <div class="help-h"><strong>Aiuto{% if aiuto %} · {{ aiuto.titolo }}{% endif %}</strong>
+    <button type="button" class="btn btn-ghost btn-icon btn-sm" id="chiudi-aiuto" aria-label="Chiudi"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="help-b">
+    {% if aiuto %}
+      <p>{{ aiuto.serve }}</p>
+      {% if aiuto.passi %}<h3>Come si usa</h3><ol>{% for p in aiuto.passi %}<li>{{ p }}</li>{% endfor %}</ol>{% endif %}
+      {% if aiuto.consigli %}<h3>Da sapere</h3><ul>{% for c in aiuto.consigli %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+    {% else %}<p>Apri la guida completa per trovare la spiegazione di ogni pagina.</p>{% endif %}
+    <h3>Scorciatoie</h3>
+    <ul class="small"><li><span class="kbd">/</span> cerca ovunque</li><li><span class="kbd">?</span> apre e chiude questo aiuto</li><li><span class="kbd">Esc</span> chiude menu e finestre</li></ul>
+    <p style="margin-top:16px"><a class="btn btn-secondary" href="{% url 'web:aiuto' %}"><svg class="i"><use href="#i-doc"/></svg>Guida completa e Visual Studio Code</a></p>
+  </div>
+</aside>
+
+<dialog class="modal" id="carica">
+  <div class="modal-h"><h2>Carica documenti</h2>
+    <button type="button" class="btn btn-ghost btn-icon btn-sm" data-chiudi aria-label="Chiudi"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="modal-b">
+    <div class="field"><span class="lbl">Che documenti sono?</span>
+      <div class="seg" role="radiogroup" id="scegli-dest">
+        <button type="button" data-dest="auto" class="on">Riconosci da solo</button>
+        <button type="button" data-dest="passiva">Ricevute</button>
+        <button type="button" data-dest="attiva">Emesse</button>
+        <button type="button" data-dest="commessa">Ordini clienti</button>
+      </div></div>
+    <label class="dropzone" id="zona-carica">
+      <span class="ico"><svg class="i i-lg"><use href="#i-upload"/></svg></span>
+      <strong>Trascina qui file, cartelle o ZIP, oppure clicca per scegliere i file</strong>
+      <span class="muted small">PDF di qualunque azienda, XML/P7M della fattura elettronica, ZIP, foto dei campioni, file delle vendite del sito (fatture_AAAA.xml)</span>
+      <input type="file" multiple id="file-carica">
+    </label>
+    <label class="btn btn-secondary" style="margin-top:10px;cursor:pointer"><svg class="i"><use href="#i-folder"/></svg>Scegli una cartella intera
+      <input type="file" id="cartella-carica" webkitdirectory directory multiple hidden></label>
+    <p class="muted small">Puoi anche trascinare i file su qualunque pagina. Se un'azienda è nuova, il documento va in <em>Da controllare</em>: la registri una volta e poi viene riconosciuta da sola.</p>
+  </div>
+</dialog>
+
+<div class="drop-overlay" id="rilascia" hidden><div>
+  <svg class="i i-lg" style="color:var(--primary)"><use href="#i-upload"/></svg>
+  <strong>Rilascia per caricare</strong><span class="muted" id="rilascia-dest"></span></div></div>
+
+<section class="toasts" id="esiti-import" hidden aria-live="polite">
+  <div class="toasts-h"><strong>Caricamento</strong>
+    <span><button type="button" class="btn btn-secondary btn-sm" id="aggiorna-pagina" hidden>Aggiorna pagina</button>
+    <button type="button" class="btn btn-ghost btn-icon btn-sm" id="chiudi-esiti" aria-label="Chiudi"><svg class="i"><use href="#i-x"/></svg></button></span></div>
+  <ul id="esiti-lista"></ul>
+</section>
+</body>
+</html>

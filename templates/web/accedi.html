@@ -1,0 +1,35 @@
+{% load static %}<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accedi · StampaSi</title>
+<script src="{% static 'tema.js' %}"></script>
+<link rel="stylesheet" href="{% static 'app.css' %}"></head>
+<body>
+{% include "web/_icone.html" %}
+<div class="auth">
+  <div class="auth-brand">
+    <div style="display:flex;align-items:center;gap:12px"><span class="sb-logo">S</span><strong style="font-size:18px">StampaSi</strong></div>
+    <div>
+      <h2>Fatture, commesse e margini in un unico posto.</h2>
+      <p>Trascini il PDF, il gestionale lo legge, lo collega alla commessa e aggiorna i margini.</p>
+      <ul>
+        <li><svg class="i"><use href="#i-check"/></svg>Lettura automatica dei documenti</li>
+        <li><svg class="i"><use href="#i-check"/></svg>Margini per prodotto, categoria e periodo</li>
+        <li><svg class="i"><use href="#i-shield"/></svg>Documenti privati e accessi registrati</li>
+      </ul>
+    </div>
+    <small style="opacity:.7">© StampaSi S.r.l.</small>
+  </div>
+  <div class="auth-form">
+    <form method="post">{% csrf_token %}
+      <div><h1>Accedi</h1><p class="muted">Usa il tuo utente personale.</p></div>
+      {% if messages %}<ul class="flash">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+      {% if form.errors %}<ul class="flash"><li class="error">Utente o password non corretti.</li></ul>{% endif %}
+      <label class="field"><span class="lbl">Utente</span><input name="username" autofocus required autocomplete="username"></label>
+      <label class="field"><span class="lbl">Password</span><input name="password" type="password" required autocomplete="current-password"></label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary" style="height:42px">Accedi</button>
+      <p class="muted small">Dopo 5 tentativi sbagliati l'accesso viene bloccato per 15 minuti.</p>
+    </form>
+  </div>
+</div>
+</body></html>

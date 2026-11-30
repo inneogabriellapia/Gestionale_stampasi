@@ -1,0 +1,43 @@
+{% extends "web/base.html" %}
+{% block titolo %}Importa catalogo prodotti{% endblock %}
+{% block contenuto %}
+<div class="breadcrumb"><a href="{% url 'web:scheda_elenco' 'prodotti' %}">Prodotti</a><span>/</span><span>Importa catalogo</span></div>
+<div class="page-head"><div><h1>Importa catalogo prodotti</h1>
+  <div class="sub">Carica il vostro listino da Excel o CSV: nome completo del prodotto e vostro codice. Dopo l'importazione i codici dei fornitori vengono collegati in automatico.</div></div>
+  <div class="actions"><a class="btn btn-secondary" href="?modello=1"><svg class="i"><use href="#i-download"/></svg>Scarica il modello</a></div></div>
+
+{% if esito %}
+<section class="card" style="margin-bottom:16px"><div class="card-b">
+  <div class="grid g3">
+    <div><div class="kpi-label">Prodotti nuovi</div><div class="kpi-value">{{ esito.creati }}</div></div>
+    <div><div class="kpi-label">Prodotti aggiornati</div><div class="kpi-value">{{ esito.aggiornati }}</div></div>
+    <div><div class="kpi-label">Codici fornitore collegati in automatico</div><div class="kpi-value">{{ esito.abbinati|default:0 }}</div></div>
+  </div>
+  {% for e in esito.errori %}<div class="callout warn" style="margin-top:10px"><svg class="i"><use href="#i-alert"/></svg>{{ e }}</div>{% endfor %}
+  <p style="margin-top:12px"><a class="btn btn-primary" href="{% url 'web:matching' %}">Vai al matching</a>
+     <a class="btn btn-secondary" href="{% url 'web:scheda_elenco' 'prodotti' %}">Vedi i prodotti</a></p>
+</div></section>
+{% endif %}
+
+<div class="grid g-2-1">
+  <section class="card"><div class="card-b">
+    <form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}
+      <label class="dropzone"><span class="ico"><svg class="i i-lg"><use href="#i-upload"/></svg></span>
+        <strong>Scegli il file del catalogo</strong><span class="muted small">Excel (.xlsx) oppure CSV</span>
+        <input type="file" name="file" accept=".xlsx,.xlsm,.csv,.txt" required></label>
+      <div><button class="btn btn-primary"><svg class="i"><use href="#i-upload"/></svg>Importa</button></div>
+    </form>
+  </div></section>
+  <section class="card"><div class="card-h"><h2>Come deve essere il file</h2></div><div class="card-b">
+    <p>Prima riga con le intestazioni; servono almeno <strong>codice</strong> e <strong>nome</strong>.</p>
+    <table class="tbl compact"><thead><tr><th>Colonna</th><th>Esempio</th></tr></thead><tbody>
+      <tr><td>codice</td><td class="mono">SHC099 <span class="muted">(anche "COD. SHC099")</span></td></tr>
+      <tr><td>nome</td><td>Borsa shopping cotone naturale 130 g/m2 - 38X42 cm</td></tr>
+      <tr><td>categoria</td><td>Shopper · Abbigliamento · Calendari · Gadget</td></tr>
+      <tr><td>prezzo vendita, costo, um, iva</td><td>facoltativi</td></tr>
+      <tr><td>parole chiave</td><td>come lo chiamano i fornitori: cotton bag, tote bag</td></tr>
+    </tbody></table>
+    <p class="muted small" style="margin-top:10px">Se la categoria manca viene dedotta dal nome (borsa → Shopper, t-shirt → Abbigliamento, calendario → Calendari, il resto → Gadget). I prodotti con lo stesso codice vengono aggiornati, non duplicati.</p>
+  </div></section>
+</div>
+{% endblock %}

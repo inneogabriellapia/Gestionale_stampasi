@@ -1,0 +1,31 @@
+{% extends "web/base.html" %}
+{% block titolo %}Utente{% endblock %}
+{% block contenuto %}
+<div class="breadcrumb"><a href="{% url 'web:utenti' %}">Utenti</a><span>/</span><span>{% if obj %}{{ obj.username }}{% else %}Nuovo{% endif %}</span></div>
+<div class="page-head"><div><h1>{% if obj %}{{ obj.get_full_name|default:obj.username }}{% else %}Nuovo utente{% endif %}</h1></div></div>
+<form method="post">{% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="callout warn" style="margin-bottom:12px"><span>{{ e }}</span></div>{% endfor %}
+  {% for e in pw.non_field_errors %}<div class="callout warn" style="margin-bottom:12px"><span>{{ e }}</span></div>{% endfor %}
+  <section class="card">
+    <div class="form-section"><h3>Dati e ruolo</h3><div class="form-grid">
+      {% for campo in form %}
+        {% if campo.field.widget.input_type == "checkbox" %}<label class="check span-full">{{ campo }} {{ campo.label }}</label>
+        {% else %}<label class="field {% if campo.errors %}has-err{% endif %}"><span class="lbl">{{ campo.label }}</span>{{ campo }}{% for e in campo.errors %}<span class="err">{{ e }}</span>{% endfor %}</label>{% endif %}
+      {% endfor %}
+    </div></div>
+    <div class="form-section"><h3>{% if obj %}Cambia password{% else %}Password{% endif %}</h3>
+      <div class="form-grid">
+        {% for campo in pw %}{% if campo.name != "username" %}<label class="field {% if campo.errors %}has-err{% endif %}"><span class="lbl">{{ campo.label }}</span>{{ campo }}{% for e in campo.errors %}<span class="err">{{ e }}</span>{% endfor %}</label>{% endif %}{% endfor %}
+      </div>
+      <p class="help muted small" style="margin-top:10px">{% if obj %}Lascia vuoto per non cambiarla. {% endif %}Almeno 10 caratteri, non solo numeri, non simile al nome utente.</p>
+    </div>
+  </section>
+  <div class="sticky-actions"><a class="btn btn-ghost" href="{% url 'web:utenti' %}">Annulla</a><button class="btn btn-primary"><svg class="i"><use href="#i-check"/></svg>Salva</button></div>
+</form>
+{% if obj and obj != request.user %}
+<form method="post" action="{% url 'web:utente_elimina' obj.pk %}" data-conferma="Eliminare definitivamente l'utente {{ obj.username }}? Non potrà più accedere." style="margin-top:16px">{% csrf_token %}
+  <button class="btn btn-danger"><svg class="i"><use href="#i-trash"/></svg>Elimina questo utente</button>
+  <span class="muted small">Le operazioni che ha fatto restano nel registro. Se pensi che possa servire ancora, togli invece la spunta "attivo".</span>
+</form>
+{% endif %}
+{% endblock %}

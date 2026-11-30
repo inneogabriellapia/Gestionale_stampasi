@@ -1,0 +1,32 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Stampa timbrate{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Stampa fatture timbrate</h1>
+    <div class="sub">Un solo PDF fronte/retro con le fatture dei fornitori UE e il timbro di integrazione IVA (imponibile, IVA, totale, protocolli). Ogni fattura inizia su un foglio nuovo.</div></div>
+  {% if fatture %}<div class="actions"><a class="btn btn-primary" href="?{% qs scarica=1 %}"><svg class="i"><use href="#i-download"/></svg>Scarica PDF ({{ fatture|length }})</a></div>{% endif %}
+</div>
+<section class="card card-flush">
+  <form class="toolbar">
+    <label class="field"><span class="lbl">{{ form.data_da.label }}</span>{{ form.data_da }}</label>
+    <label class="field"><span class="lbl">{{ form.data_a.label }}</span>{{ form.data_a }}</label>
+    <label class="field"><span class="lbl">{{ form.criterio_data.label }}</span>{{ form.criterio_data }}</label>
+    <label class="field"><span class="lbl">{{ form.fornitore.label }}</span>{{ form.fornitore }}</label>
+    <button class="btn btn-secondary">Mostra</button>
+  </form>
+  {% if fatture %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th class="num">Prot.</th><th>Fornitore</th><th>Numero</th><th>Data</th><th class="num">Imponibile</th><th class="num">IVA integrata</th><th class="num">Totale</th><th></th></tr></thead>
+    <tbody>{% for f in fatture %}
+    <tr><td class="num">{{ f.protocollo }}</td><td>{{ f.fornitore }}</td><td><a href="{{ f.get_absolute_url }}">{{ f.numero }}</a></td><td>{{ f.data|date:"d/m/Y" }}</td>
+      <td class="num">{{ f.imponibile|euro }}</td><td class="num">{{ f.iva_integrazione|euro }}</td><td class="num strong">{{ f.totale_con_integrazione|euro }}</td>
+      <td><a class="btn btn-ghost btn-sm" href="{% url 'web:fattura_timbrata' f.pk %}" target="_blank" rel="noopener"><svg class="i i-sm"><use href="#i-eye"/></svg>Anteprima</a></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% elif fatture is not None %}
+  <div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-printer"/></svg></div><h3>Nessuna fattura estera nel periodo</h3>
+    <p>{% if totale_ue %}In tutto il gestionale ci sono {{ totale_ue }} fatture di fornitori UE: prova a cambiare le date.{% else %}Il gestionale non ha ancora riconosciuto fatture di fornitori UE. Dopo l'aggiornamento le riconosce da solo (IVA 0 e partita IVA estera o "reverse charge" / "intracomunitaria" sul documento): riavvia il gestionale e riapri questa pagina tra qualche minuto.{% endif %}</p></div>
+  {% else %}
+  <div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-calendar"/></svg></div><h3>Scegli il periodo</h3><p>Indica le date e premi Mostra.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

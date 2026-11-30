@@ -1,0 +1,67 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Copia da OneDrive{% endblock %}
+{% block testa %}{% if corrente %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Copia da OneDrive <span class="badge b-warning plain" style="vertical-align:middle">temporaneo</span></h1>
+    <div class="sub">Copia una volta tutte le cartelle e i file del vostro OneDrive nel bucket di Supabase, con la stessa struttura. Finito, si consultano da <a href="{% url 'web:archivio' %}">Archivio OneDrive</a> e il collegamento si può togliere.</div></div>
+</div>
+
+{% if not s3 %}<div class="callout warn" style="margin-bottom:16px"><svg class="i"><use href="#i-alert"/></svg><span>Lo storage S3 di Supabase non è configurato: completa prima le righe <span class="mono">S3_…</span> nel file .env.</span></div>{% endif %}
+
+<div class="grid g2">
+  <section class="card"><div class="card-h"><h2>1 · Cartella di origine</h2></div><div class="card-b">
+    {% if cartella %}<div class="mono" style="font-size:15px;word-break:break-all">{{ cartella }}</div>
+      <p class="muted small" style="margin-top:8px">Presa da <span class="mono">ONEDRIVE_DIR</span> nel file .env, o in mancanza dalla OneDrive di Windows.</p>
+    {% else %}<div class="callout warn"><svg class="i"><use href="#i-alert"/></svg><span>Cartella OneDrive non trovata. Aggiungi nel file .env la riga <span class="mono">ONEDRIVE_DIR=C:\Users\…\OneDrive - Vivasi SRL</span> e riavvia il gestionale.</span></div>{% endif %}
+    {% if cartella and not corrente %}
+    <form method="post" class="actions" style="margin-top:14px">{% csrf_token %}
+      <button class="btn btn-secondary" name="azione" value="analizza"><svg class="i"><use href="#i-search"/></svg>Analizza (conta file e spazio)</button>
+      <button class="btn btn-primary" name="azione" value="avvia" {% if not s3 %}disabled{% endif %}><svg class="i"><use href="#i-upload"/></svg>Avvia copia</button>
+    </form>{% endif %}
+  </div></section>
+
+  <section class="card"><div class="card-h"><h2>2 · Avanzamento</h2></div><div class="card-b">
+    {% if corrente %}
+      <div class="kpi-value">{{ corrente.percentuale }}%</div>
+      <div class="kpi-bar"><span style="width:{{ corrente.percentuale }}%;background:var(--primary)"></span></div>
+      <div class="facts" style="margin-top:12px">
+        <div class="fact"><div class="k">Copiati</div><div class="v">{{ corrente.file_copiati }}</div></div>
+        <div class="fact"><div class="k">Già presenti</div><div class="v">{{ corrente.file_saltati }}</div></div>
+        <div class="fact"><div class="k">Errori</div><div class="v">{{ corrente.file_errori }}</div></div>
+        <div class="fact"><div class="k">Totale file</div><div class="v">{{ corrente.file_totali }}</div></div>
+      </div>
+      <p class="muted small" style="margin-top:10px;word-break:break-all">Ora: {{ corrente.ultimo_file }}</p>
+      <form method="post">{% csrf_token %}<button class="btn btn-danger" name="azione" value="ferma">Ferma</button></form>
+      <p class="muted small" style="margin-top:8px">La pagina si aggiorna da sola. Puoi chiuderla: la copia continua finché il gestionale resta acceso. Se si interrompe, "Avvia copia" riprende saltando i file già copiati.</p>
+    {% else %}
+      <p class="muted">Nessuna copia in corso.</p>
+    {% endif %}
+  </div></section>
+</div>
+
+{% if analisi %}
+<section class="card" style="margin-top:16px"><div class="card-h"><h2>Risultato dell'analisi</h2></div><div class="card-b">
+  <div class="grid g3">
+    <div><div class="kpi-label">File</div><div class="kpi-value">{{ analisi.file }}</div></div>
+    <div><div class="kpi-label">Spazio totale</div><div class="kpi-value">{% widthratio analisi.byte 1048576 1 %} MB</div></div>
+    <div><div class="kpi-label">Troppo grandi (oltre {{ limite_mb }} MB)</div><div class="kpi-value {% if analisi.n_troppo_grandi %}neg{% endif %}">{{ analisi.n_troppo_grandi }}</div></div>
+  </div>
+  <p class="muted small" style="margin-top:12px">Controlla che lo spazio del vostro piano Supabase sia sufficiente (il piano gratuito ha 1 GB e 50 MB per file; si può aumentare nelle impostazioni di Storage).</p>
+  {% if analisi.troppo_grandi %}<h3 style="margin-top:12px">File che non verranno copiati</h3>
+    <ul>{% for r, d in analisi.troppo_grandi %}<li class="small"><span class="mono">{{ r }}</span> · {% widthratio d 1048576 1 %} MB</li>{% endfor %}</ul>{% endif %}
+</div></section>
+{% endif %}
+
+<section class="card card-flush" style="margin-top:16px">
+  <div class="card-h" style="padding-bottom:12px"><h2>Copie eseguite</h2></div>
+  {% if storico %}
+  <div class="table-wrap"><table class="tbl compact"><thead><tr><th>Avviata</th><th>Da</th><th>Stato</th><th class="num">Copiati</th><th class="num">Già presenti</th><th class="num">Errori</th><th class="num">MB copiati</th></tr></thead>
+  <tbody>{% for c in storico %}<tr><td>{{ c.avviata_il|date:"d/m/Y H:i" }}</td><td>{{ c.utente }}</td>
+    <td><span class="badge {% if c.stato == 'completata' %}ok{% elif c.stato == 'errore' %}errore{% else %}b-warning{% endif %}">{{ c.get_stato_display }}</span></td>
+    <td class="num">{{ c.file_copiati }}</td><td class="num">{{ c.file_saltati }}</td><td class="num">{{ c.file_errori }}</td><td class="num">{% widthratio c.byte_copiati 1048576 1 %}</td></tr>
+    {% if c.errori %}<tr><td colspan="7"><details><summary class="small muted">Dettaglio errori</summary><pre class="mono small" style="white-space:pre-wrap;max-height:240px;overflow:auto">{{ c.errori }}</pre></details></td></tr>{% endif %}
+  {% endfor %}</tbody></table></div>
+  {% else %}<div class="empty"><h3>Nessuna copia ancora</h3><p>Prima premi "Analizza" per vedere quanti file e quanto spazio servono.</p></div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% load static %}<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computer non autorizzato · StampaSi</title><script src="{% static 'tema.js' %}"></script>
+<link rel="stylesheet" href="{% static 'app.css' %}"></head>
+<body><div class="auth-form" style="min-height:100vh">
+  <div class="card" style="max-width:440px"><div class="empty">
+    <div class="empty-icon" style="background:var(--danger-soft);color:var(--danger)">!</div>
+    <h3>Computer non autorizzato</h3>
+    <p>Questo computer (IP <strong class="mono">{{ ip }}</strong>) non è tra quelli che possono usare il gestionale.</p>
+    <p class="small">Chiedi a un responsabile di aggiungerlo in <em>Rete e computer</em>.</p>
+  </div></div></div></body></html>

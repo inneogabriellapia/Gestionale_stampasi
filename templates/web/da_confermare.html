@@ -1,0 +1,60 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Da controllare{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Da controllare</h1>
+    <div class="sub">Documenti registrati in automatico con qualche dato incerto: sono già nelle fatture e nei margini, ma vanno guardati. Apri, correggi se serve, poi premi "Controllato".</div></div>
+  <div class="actions">
+    {% if stato == "aperto" and conteggi.fatture|add:conteggi.ordini|add:conteggi.documenti %}<a class="btn btn-primary" href="{% url 'web:controlla_prossimo' %}"><svg class="i"><use href="#i-check"/></svg>Controlla una alla volta</a>{% endif %}
+    {% if stato == "aperto" %}<form method="post" data-conferma="Rileggere dal file originale tutti i documenti da controllare? Ci vuole qualche minuto.">{% csrf_token %}
+      <button class="btn btn-secondary" name="azione" value="rileggi_tutto" {% if lavoro_rilettura.attivo or lavoro_rilettura.in_pausa %}disabled{% endif %}><svg class="i"><use href="#i-sparkle"/></svg>{% if rilettura_in_corso %}Rilettura in corso…{% else %}Rileggi tutto{% endif %}</button></form>{% endif %}
+    <button type="button" class="btn btn-secondary" data-apri-carica="auto"><svg class="i"><use href="#i-upload"/></svg>Carica documenti</button></div>
+</div>
+{% include "web/_lavoro.html" with l=lavoro_rilettura %}
+{% if rilettura_stato and lavoro_rilettura.stato == "fermo" %}<div class="callout" style="margin-bottom:12px"><svg class="i"><use href="#i-sparkle"/></svg><span>Ultima rilettura: {{ rilettura_stato }}</span></div>{% endif %}
+{% if motivi and stato == "aperto" %}<div class="callout" style="margin-bottom:12px;flex-wrap:wrap"><svg class="i"><use href="#i-alert"/></svg>
+  <span><b>Perché sono ancora da controllare:</b> {% for m, n in motivi %}<span class="badge plain" style="margin:2px">{{ m }}: {{ n }}</span>{% endfor %}
+  <br><span class="muted small">"Rileggi tutto" li sistema solo se i dati ci sono nel documento. Per quelli che restano: apri, completa a mano e premi "Controllato" (con "Controlla una alla volta" vai veloce).</span></span></div>{% endif %}
+<section class="card card-flush">
+  <div class="toolbar"><div class="seg">
+    <a href="?stato=aperto" class="{% if stato == 'aperto' %}on{% endif %}">Da controllare</a>
+    <a href="?stato=confermato" class="{% if stato == 'confermato' %}on{% endif %}">Registrati</a>
+    <a href="?stato=scartato" class="{% if stato == 'scartato' %}on{% endif %}">Scartati</a></div>
+    {% if stato == "aperto" %}<div class="seg">
+    <a href="?stato=aperto" class="{% if not solo %}on{% endif %}">Tutto</a>
+    <a href="?stato=aperto&solo=fatture" class="{% if solo == 'fatture' %}on{% endif %}">Solo fatture ({{ conteggi.fatture }})</a>
+    <a href="?stato=aperto&solo=ordini" class="{% if solo == 'ordini' %}on{% endif %}">Solo commesse e ordini ({{ conteggi.ordini }})</a>
+    <a href="?stato=aperto&solo=documenti" class="{% if solo == 'documenti' %}on{% endif %}">Solo da registrare ({{ conteggi.documenti }})</a></div>{% endif %}</div>
+  {% if registrati %}
+  <ul class="list">
+    {% for r in registrati %}
+    <li>
+      <span class="ico in"><svg class="i"><use href="#i-doc"/></svg></span>
+      <span class="grow"><a class="title" href="{{ r.url }}">{{ r.etichetta }} {{ r.nome }}{% if r.azienda %} · {{ r.azienda }}{% endif %}</a>
+        <div class="meta">{{ r.data|date:"d/m/Y" }}{% if r.importo is not None %} · € {{ r.importo|euro }}{% endif %} · {{ r.obj.motivo_verifica|default:"da verificare" }}</div></span>
+      <a class="btn btn-secondary btn-sm" href="{{ r.url }}">Apri</a>
+      <form method="post" action="{% url 'web:segna_controllato' r.tipo r.obj.pk %}">{% csrf_token %}
+        <button class="btn btn-primary btn-sm"><svg class="i i-sm"><use href="#i-check"/></svg>Controllato</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if documenti %}
+  <ul class="list">
+    {% for d in documenti %}
+    <li>
+      <span class="ico {% if d.stato == 'aperto' %}in{% endif %}"><svg class="i"><use href="#i-doc"/></svg></span>
+      <span class="grow"><a class="title" href="{{ d.get_absolute_url }}">{{ d.nome_originale }}</a>
+        <div class="meta">{{ d.get_destinazione_display }} · {{ d.motivo|default:"da verificare" }} · caricato {{ d.creato_il|date:"d/m H:i" }}{% if d.creato_da %} da {{ d.creato_da }}{% endif %}</div></span>
+      {% if d.stato == "aperto" %}<a class="btn btn-primary btn-sm" href="{{ d.get_absolute_url }}">Controlla <svg class="i i-sm"><use href="#i-arrow"/></svg></a>
+      {% elif d.risultato_url %}<a class="btn btn-secondary btn-sm" href="{{ d.risultato_url }}">Apri</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif not registrati %}
+  <div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-check"/></svg></div>
+    <h3>{% if stato == "aperto" %}Tutto a posto{% else %}Nessun documento{% endif %}</h3>
+    <p>{% if stato == "aperto" %}Non ci sono documenti in attesa di controllo.{% endif %}</p></div>
+  {% endif %}
+</section>
+{% endblock %}

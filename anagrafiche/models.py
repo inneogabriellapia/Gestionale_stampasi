@@ -1,0 +1,130 @@
+from django.core.exceptions import ValidationError
+from django.db import models
+
+
+class Azienda(models.Model):
+    """Dati della propria azienda (una sola riga). Servono per le fatture e l'XML SdI."""
+
+    ragione_sociale = models.CharField(max_length=200, default="StampaSi S.r.l.")
+    partita_iva = models.CharField("partita IVA", max_length=20, default="09734470967")
+    codice_fiscale = models.CharField(max_length=20, default="09734470967")
+    indirizzo = models.CharField(max_length=200, default="Piazza IV Novembre 4")
+    cap = models.CharField("CAP", max_length=10, default="20124")
+    comune = models.CharField(max_length=100, default="Milano")
+    provincia = models.CharField(max_length=2, default="MI")
+    nazione = models.CharField(max_length=2, default="IT")
+    regime_fiscale = models.CharField(max_length=4, default="RF01", help_text="RF01 = ordinario")
+    iban = models.CharField("IBAN", max_length=34, blank=True)
+    pec = models.EmailField("PEC", blank=True)
+    email = models.EmailField(blank=True)
+    telefono = models.CharField(max_length=30, blank=True)
+    codice_destinatario = models.CharField(
+        "proprio codice destinatario SdI", max_length=7, default="0000000",
+        help_text="Usato come destinatario delle integrazioni TD17/TD18/TD19")
+    rea_ufficio = models.CharField("REA ufficio (sigla prov.)", max_length=2, blank=True)
+    rea_numero = models.CharField("REA numero", max_length=20, blank=True)
+
+    class Meta:
+        verbose_name = "azienda"
+        verbose_name_plural = "azienda"
+
+    def __str__(self):
+        return self.ragione_sociale
+
+    def save(self, *args, **kwargs):
+        if not self.pk and Azienda.objects.exists():
+            raise ValidationError("I dati azienda esistono già: modifica la scheda esistente.")
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def corrente(cls):
+        obj = cls.objects.first()
+        return obj or cls.objects.create()
+
+
+class Controparte(models.Model):
+    """Campi comuni a clienti e fornitori."""
+
+    denominazione = models.CharField(max_length=200)
+    partita_iva = models.CharField("partita IVA", max_length=30, blank=True,
+                                   help_text="Senza prefisso paese (es. 12084230 per HU12084230)")
+    codice_fiscale = models.CharField(max_length=20, blank=True)
+    nazione = models.CharField(max_length=2, default="IT", help_text="Codice ISO a 2 lettere (IT, HU, PL...)")
+    indirizzo = models.CharField(max_length=200, blank=True)
+    cap = models.CharField("CAP", max_length=10, blank=True)
+    comune = models.CharField(max_length=100, blank=True)
+    provincia = models.CharField(max_length=2, blank=True)
+    email = models.EmailField(blank=True)
+    telefono = models.CharField(max_length=30, blank=True)
+    giorni_pagamento = models.PositiveIntegerField("termini di pagamento (giorni)", default=30)
+    note = models.TextField(blank=True)
+    attivo = models.BooleanField(default=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["denominazione"]
+
+    def __str__(self):
+        return self.denominazione
+
+    @property
+    def is_estero(self):
+        return (self.nazione or "IT").upper() != "IT"
+
+    @property
+    def is_ue(self):
+        return self.is_estero and self.nazione.upper() in PAESI_UE
+
+
+PAESI_UE = {
+    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU",
+    "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+}
+
+
+class Cliente(Controparte):
+    codice_destinatario = models.CharField("codice destinatario SdI", max_length=7, default="0000000")
+    codice_sito = models.CharField("codice cliente sul sito", max_length=20, blank=True, db_index=True,
+                                   help_text="IdCliente del negozio online: serve a riconoscerlo nelle importazioni")
+    pec = models.EmailField("PEC", blank=True)
+    alias_riconoscimento = models.CharField(
+        max_length=300, blank=True,
+        help_text="Parole che identificano il cliente nei PDF, separate da virgola (oltre a nome e P.IVA)")
+
+    def alias_list(self):
+        out = [a.strip().lower() for a in self.alias_riconoscimento.split(",") if a.strip()]
+        out.append(self.denominazione.lower())
+        return out
+
+    class Meta(Controparte.Meta):
+        verbose_name = "cliente"
+        verbose_name_plural = "clienti"
+
+
+class Fornitore(Controparte):
+    PARSER_CHOICES = [
+        ("", "Nessuno (inserimento manuale / XML)"),
+        ("anda", "ANDA Present (PDF)"),
+        ("amgs", "AMGS Group (PDF)"),
+    ]
+    alias_riconoscimento = models.CharField(
+        max_length=300, blank=True,
+        help_text="Parole che identificano il fornitore nei documenti, separate da virgola (es. 'Anda Present, ANDA')",
+    )
+    parser_pdf = models.CharField("lettore PDF", max_length=20, choices=PARSER_CHOICES, blank=True)
+    nostro_codice_cliente = models.CharField("nostro codice cliente presso il fornitore", max_length=50, blank=True)
+    # Posizione del timbro di integrazione IVA sulla prima pagina (in mm dall'angolo in basso a sinistra)
+    tipo_integrazione = models.CharField(
+        "tipo documento integrazione", max_length=4, default="TD18",
+        choices=[("TD17", "TD17 servizi dall'estero"), ("TD18", "TD18 beni intra-UE"), ("TD19", "TD19 beni art.17 c.2")])
+    timbro_x_mm = models.PositiveIntegerField("timbro: posizione X (mm)", default=110)
+    timbro_y_mm = models.PositiveIntegerField("timbro: posizione Y (mm)", default=75)
+
+    class Meta(Controparte.Meta):
+        verbose_name = "fornitore"
+        verbose_name_plural = "fornitori"
+
+    def alias_list(self):
+        out = [a.strip().lower() for a in self.alias_riconoscimento.split(",") if a.strip()]
+        out.append(self.denominazione.lower())
+        return out

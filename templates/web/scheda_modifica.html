@@ -1,0 +1,62 @@
+{% extends "web/base.html" %}
+{% block titolo %}{% if obj %}{{ obj }}{% else %}Nuovo {{ s.titolo }}{% endif %}{% endblock %}
+{% block contenuto %}
+<div class="breadcrumb"><a href="{% url 'web:scheda_elenco' s.chiave %}">{{ s.plurale }}</a><span>/</span><span>{% if obj %}{{ obj|truncatechars:60 }}{% else %}Nuovo{% endif %}</span></div>
+<div class="page-head">
+  <div><h1>{% if obj %}{{ obj|truncatechars:80 }}{% else %}Nuovo {{ s.titolo }}{% endif %}</h1>
+    <div class="sub">{% if s.chiave == "fatture" %}Correggi i dati letti dal documento. Le fatture si registrano solo caricando il PDF o l'XML.{% elif obj %}{{ s.titolo|capfirst }}{% else %}Compila i campi e salva{% endif %}</div></div>
+  {% if obj and s.dettaglio %}<div class="actions"><a class="btn btn-secondary" href="{{ obj.get_absolute_url }}"><svg class="i"><use href="#i-eye"/></svg>Apri la scheda</a></div>{% endif %}
+</div>
+
+<form method="post" enctype="multipart/form-data" id="modulo-scheda">{% csrf_token %}
+  {% if form.non_field_errors %}<ul class="flash"><li class="error">{{ form.non_field_errors|join:" " }}</li></ul>{% endif %}
+  <section class="card">
+    <div class="form-section">
+      <h3>Dati principali</h3>
+      <div class="form-grid">
+        {% for campo in form %}
+          {% if campo.field.widget.input_type == "checkbox" %}
+            <label class="check">{{ campo }} {{ campo.label }}</label>
+          {% else %}
+            <label class="field {% if campo.field.widget.attrs.rows %}span-full{% endif %} {% if campo.errors %}has-err{% endif %}"><span class="lbl">{{ campo.label }}{% if campo.field.required %} *{% endif %}</span>{{ campo }}
+              {% if campo.help_text %}<span class="help">{{ campo.help_text }}</span>{% endif %}
+              {% for e in campo.errors %}<span class="err">{{ e }}</span>{% endfor %}</label>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if righe is not None %}
+    <div class="form-section">
+      <h3>{{ s.righe.titolo }}</h3>
+      {{ righe.management_form }}
+      {% if righe.non_form_errors %}<p class="err">{{ righe.non_form_errors|join:" " }}</p>{% endif %}
+      <div class="table-wrap"><table class="tbl righe">
+        <thead><tr>{% for c in righe.empty_form.visible_fields %}{% if c.name != "DELETE" %}<th>{{ c.label }}</th>{% endif %}{% endfor %}<th class="del">Elimina</th></tr></thead>
+        <tbody id="righe-righe">
+        {% for f in righe %}
+          <tr>{% for h in f.hidden_fields %}{{ h }}{% endfor %}
+            {% for c in f.visible_fields %}{% if c.name != "DELETE" %}<td>{{ c }}{% for e in c.errors %}<div class="err small">{{ e }}</div>{% endfor %}</td>{% endif %}{% endfor %}
+            <td class="del">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <template id="modello-righe"><tr>{% for h in righe.empty_form.hidden_fields %}{{ h }}{% endfor %}{% for c in righe.empty_form.visible_fields %}{% if c.name != "DELETE" %}<td>{{ c }}</td>{% endif %}{% endfor %}<td class="del"></td></tr></template>
+      <p style="margin-top:10px"><button type="button" class="btn btn-secondary btn-sm" data-aggiungi-riga="righe"><svg class="i i-sm"><use href="#i-plus"/></svg>Aggiungi riga</button></p>
+    </div>
+    {% endif %}
+  </section>
+
+  <div class="sticky-actions">
+    {% if obj and s.si_elimina and request.user.is_staff %}
+      <button type="submit" form="modulo-elimina" class="btn btn-danger left"><svg class="i"><use href="#i-trash"/></svg>Elimina</button>
+    {% endif %}
+    <a class="btn btn-ghost" href="{% url 'web:scheda_elenco' s.chiave %}">Annulla</a>
+    {% if s.si_crea %}<button class="btn btn-secondary" name="salva_e_nuovo" value="1">Salva e crea un altro</button>{% endif %}
+    <button class="btn btn-primary"><svg class="i"><use href="#i-check"/></svg>Salva</button>
+  </div>
+</form>
+{% if obj and s.si_elimina and request.user.is_staff %}
+<form method="post" id="modulo-elimina" action="{% url 'web:scheda_elimina' s.chiave obj.pk %}" data-conferma="Eliminare definitivamente {{ obj }}?">{% csrf_token %}</form>
+{% endif %}
+{% endblock %}

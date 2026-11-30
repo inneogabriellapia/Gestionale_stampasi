@@ -1,0 +1,41 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Commesse{% endblock %}
+{% block destinazione %}commessa{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Commesse</h1>
+    <div class="sub">{{ pagina.paginator.count }} commesse{% if filtri.da_fatturare %} con costi già registrati ma non ancora fatturate{% endif %} · trascina qui l'ordine del cliente per crearne una</div></div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{% url 'web:scheda_nuova' 'commesse' %}"><svg class="i"><use href="#i-plus"/></svg>Nuova a mano</a>
+    <button type="button" class="btn btn-primary" data-apri-carica="commessa"><svg class="i"><use href="#i-upload"/></svg>Carica ordine cliente</button>
+  </div>
+</div>
+<section class="card card-flush" data-destinazione-zona="commessa">
+  <form class="toolbar" data-auto>
+    <label class="field grow"><span class="lbl">Cerca</span><input name="q" value="{{ filtri.q }}" placeholder="Numero, cliente, descrizione…"></label>
+    <label class="field"><span class="lbl">Stato</span><select name="stato"><option value="">Tutti</option>
+      {% for k, v in stati %}<option value="{{ k }}" {% if filtri.stato == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="da_fatturare" value="1" {% if filtri.da_fatturare %}checked{% endif %}> Solo da fatturare</label>
+    <button class="btn btn-secondary"><svg class="i"><use href="#i-filter"/></svg>Filtra</button>
+  </form>
+  {% if pagina %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Commessa</th><th>Cliente</th><th>Descrizione</th><th>Data</th><th>Stato</th><th class="num">Fatture fornitori</th><th class="num">Allegati</th></tr></thead>
+    <tbody>{% for c in pagina %}
+    <tr data-href="{{ c.get_absolute_url }}">
+      <td><a class="strong mono" href="{{ c.get_absolute_url }}">{{ c.numero }}</a></td>
+      <td>{% if c.cliente %}{{ c.cliente }}{% else %}<span class="muted">da indicare</span>{% endif %}</td>
+      <td class="muted">{{ c.descrizione|truncatechars:48 }}</td>
+      <td>{{ c.data|date:"d/m/Y" }}</td>
+      <td><span class="badge plain">{{ c.get_stato_display }}</span></td>
+      <td class="num">{{ c.n_fatture_forn }}</td><td class="num">{{ c.n_allegati }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% include "web/_pager.html" %}
+  {% else %}
+  <div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-briefcase"/></svg></div><h3>Nessuna commessa</h3>
+    <p>Trascina qui il PDF dell'ordine del cliente: la commessa viene creata con cliente, numero d'ordine e importo.</p>
+    <button type="button" class="btn btn-primary" data-apri-carica="commessa">Carica ordine cliente</button></div>
+  {% endif %}
+</section>
+{% endblock %}

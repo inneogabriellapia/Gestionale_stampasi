@@ -1,0 +1,68 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Margini{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Margini</h1>
+    <div class="sub">Per prodotto, categoria, commessa, cliente o fornitore. Avviamenti, stampa e trasporti sono ripartiti sugli articoli della stessa commessa.</div></div>
+  {% if totale %}<div class="actions"><a class="btn btn-secondary" href="?{% qs formato='csv' %}"><svg class="i"><use href="#i-download"/></svg>Esporta per Excel</a></div>{% endif %}
+</div>
+
+<section class="card">
+  <form class="toolbar" style="border:0" data-periodi>
+    <label class="field"><span class="lbl">Cosa vuoi vedere</span>{{ form.vista }}</label>
+    <label class="field" data-se-vista="giorno"><span class="lbl">Giorno</span>{{ form.giorno }}</label>
+    <label class="field" data-se-vista="settimana"><span class="lbl">Settimana che contiene il</span>{{ form.settimana }}</label>
+    <label class="field" data-se-vista="mese"><span class="lbl">Mese</span>{{ form.mese }}</label>
+    <label class="field" data-se-vista="mese anno"><span class="lbl">Anno</span>{{ form.anno }}</label>
+    <label class="field" data-se-vista="intervallo"><span class="lbl">Dal</span>{{ form.data_da }}</label>
+    <label class="field" data-se-vista="intervallo"><span class="lbl">Al</span>{{ form.data_a }}</label>
+    <label class="field"><span class="lbl">Raggruppa per</span>{{ form.gruppo }}</label>
+    <label class="field"><span class="lbl">Dettaglio</span>{{ form.granularita }}</label>
+    <label class="field"><span class="lbl">Prodotto</span>{{ form.prodotto }}</label>
+    <label class="field"><span class="lbl">Categoria</span>{{ form.categoria }}</label>
+    <label class="field"><span class="lbl">Cliente</span>{{ form.cliente }}</label>
+    <label class="field"><span class="lbl">Costi considerati</span>{{ form.criterio }}</label>
+    <button class="btn btn-primary"><svg class="i"><use href="#i-chart"/></svg>Calcola</button>
+  </form>
+</section>
+
+{% if form.non_field_errors %}<div class="callout warn" style="margin-top:16px"><svg class="i"><use href="#i-alert"/></svg>{{ form.non_field_errors|join:" " }}</div>{% endif %}
+{% if etichetta_periodo %}<h2 style="margin:18px 0 0">{{ etichetta_periodo }}</h2>{% endif %}
+{% if totale %}
+<div class="grid g4" style="margin-top:16px">
+  <div class="card kpi"><div class="kpi-label">Ricavi</div><div class="kpi-value">€ {{ totale.ricavi|euro }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Costi</div><div class="kpi-value">€ {{ totale.costi|euro }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Margine</div><div class="kpi-value {{ totale.margine|classe_margine }}">€ {{ totale.margine|euro }}</div></div>
+  <div class="card kpi"><div class="kpi-label">Margine sui ricavi</div><div class="kpi-value">{{ totale.margine_percentuale|perc }}</div>
+    <div class="kpi-meta"><span>ricarico sui costi {{ totale.ricarico_percentuale|perc }}</span></div></div>
+</div>
+
+{% if grafico %}
+<section class="card" style="margin-top:16px"><div class="card-h"><h2>{% if granularita %}Andamento{% else %}Prime 12 voci{% endif %}</h2></div>
+  <div class="card-b">{% include "web/_grafico.html" with g=grafico %}</div></section>
+{% endif %}
+
+<section class="card card-flush" style="margin-top:16px">
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Voce</th><th class="num">Ricavi</th><th class="num">Costi</th><th class="num">Margine</th><th class="num">Margine %</th>
+      <th class="num">Q.tà venduta</th><th class="num">Margine unitario</th><th class="num">Commesse</th></tr></thead>
+    <tbody>
+    {% for p in periodi %}
+      {% if granularita %}<tr class="group"><td>{{ p.etichetta }}</td><td class="num">{{ p.ricavi|euro }}</td><td class="num">{{ p.costi|euro }}</td><td class="num strong {{ p.margine|classe_margine }}">{{ p.margine|euro }}</td><td class="num">{{ p.margine_percentuale|perc }}</td><td colspan="3"></td></tr>{% endif %}
+      {% for v in p.voci %}
+      <tr><td>{{ v.etichetta }}</td><td class="num">{{ v.ricavi|euro }}</td><td class="num">{{ v.costi|euro }}</td>
+        <td class="num strong {{ v.margine|classe_margine }}">{{ v.margine|euro }}</td><td class="num">{{ v.margine_percentuale|perc }}</td>
+        <td class="num">{% if v.quantita_venduta %}{{ v.quantita_venduta|floatformat:"-3" }}{% endif %}</td>
+        <td class="num">{% if v.margine_unitario is not None %}{{ v.margine_unitario|euro:4 }}{% endif %}</td>
+        <td class="num muted">{{ v.commesse|length }}</td></tr>
+      {% endfor %}
+      {% if p.altre %}<tr><td colspan="8" class="muted small">… e altre {{ p.altre }} voci minori: le trovi tutte in "Esporta per Excel".</td></tr>{% endif %}
+    {% empty %}<tr><td colspan="8"><div class="empty"><h3>Nessun movimento</h3><p>Prova a cambiare il periodo o i filtri.</p></div></td></tr>{% endfor %}
+    </tbody>
+    <tfoot><tr class="total"><td>Totale</td><td class="num">{{ totale.ricavi|euro }}</td><td class="num">{{ totale.costi|euro }}</td>
+      <td class="num">{{ totale.margine|euro }}</td><td class="num">{{ totale.margine_percentuale|perc }}</td><td colspan="3"></td></tr></tfoot>
+  </table></div>
+</section>
+<p class="muted small" style="margin-top:10px">"Non abbinato" raccoglie le righe dei fornitori con codici non ancora collegati a un prodotto: completale da <a href="{% url 'web:matching' %}">Matching codici</a>.</p>
+{% endif %}
+{% endblock %}

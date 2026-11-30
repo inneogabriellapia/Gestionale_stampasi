@@ -1,0 +1,47 @@
+{% extends "web/base.html" %}
+{% block titolo %}Carica documenti{% endblock %}
+{% block contenuto %}
+<div class="page-head"><div><h1>Carica documenti</h1>
+  <div class="sub">Fatture PDF di qualunque azienda, ordini dei clienti, fatture elettroniche XML/P7M, foto dei campioni, anche dentro uno ZIP.</div></div></div>
+
+<div class="grid g-2-1">
+  <section class="card"><div class="card-b">
+    <form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}
+      <label class="field"><span class="lbl">Che documenti sono?</span>
+        <select name="destinazione">
+          <option value="auto">Riconosci da solo</option>
+          <option value="passiva">Fatture ricevute dai fornitori</option>
+          <option value="attiva">Fatture emesse ai clienti</option>
+          <option value="commessa">Ordini dei clienti (creano la commessa)</option></select></label>
+      <label class="dropzone">
+        <span class="ico"><svg class="i i-lg"><use href="#i-upload"/></svg></span>
+        <strong>Scegli i file</strong>
+        <span class="muted small">oppure trascinali su qualunque pagina del gestionale</span>
+        <input type="file" name="file" multiple accept=".pdf,.xml,.p7m,.zip,.jpg,.jpeg,.png">
+      </label>
+      <label class="check">{{ form.crea_commesse }} {{ form.crea_commesse.label }}</label>
+      <div><button class="btn btn-primary"><svg class="i"><use href="#i-upload"/></svg>Carica</button></div>
+    </form>
+  </div></section>
+  <section class="card"><div class="card-h"><h2>Come funziona</h2></div><div class="card-b">
+    <ul class="list" style="margin:0 -20px">
+      <li><span class="ico"><svg class="i"><use href="#i-sparkle"/></svg></span><span class="grow"><span class="title">Lettura automatica</span><div class="meta">Partita IVA, numero, data, importi, commessa. ANDA e AMGS con tutte le righe.</div></span></li>
+      <li><span class="ico"><svg class="i"><use href="#i-building"/></svg></span><span class="grow"><span class="title">Aziende memorizzate</span><div class="meta">Un'azienda nuova si registra una volta; poi viene riconosciuta da sola.</div></span></li>
+      <li><span class="ico"><svg class="i"><use href="#i-shield"/></svg></span><span class="grow"><span class="title">Nessun doppione</span><div class="meta">Lo stesso file o lo stesso numero di fattura non viene registrato due volte.</div></span></li>
+    </ul>
+  </div></section>
+</div>
+
+{% if esiti %}
+<section class="card card-flush" style="margin-top:16px">
+  <div class="card-h" style="padding-bottom:12px"><h2>Risultato</h2></div>
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>File</th><th>Esito</th><th>Dettaglio</th></tr></thead>
+    <tbody>{% for e in esiti %}
+    <tr><td class="strong">{{ e.file }}</td><td><span class="badge {{ e.stato }}">{{ e.stato|capfirst }}</span></td>
+      <td>{% if e.url %}<a href="{{ e.url }}">{{ e.descrizione }}</a>{% else %}{{ e.descrizione }}{% endif %}
+        {% for a in e.avvisi %}<div class="sub">⚠ {{ a }}</div>{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

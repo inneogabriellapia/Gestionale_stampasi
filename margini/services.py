@@ -1,0 +1,442 @@
+"""
+Calcolo dei margini (redditività).
+
+Ricavi = righe delle fatture emesse; costi = righe delle fatture ricevute. Le note di credito (TD04)
+entrano con segno negativo.
+
+Raggruppamento: prodotto, categoria, commessa, cliente, fornitore.
+Periodo: giorno, settimana, mese, anno (oppure nessuno = totale del periodo).
+
+Costi accessori (avviamenti, stampa, trasporto): nel margine per prodotto/categoria vengono ripartiti
+sugli articoli della stessa commessa nello stesso documento, in proporzione all'importo. Così il
+margine di un articolo comprende anche la sua personalizzazione e la spedizione.
+
+Criterio di data:
+- "commessa" (consigliato): i costi di una commessa già fatturata al cliente vengono collocati alla
+  data della (prima) fattura di vendita della commessa, così ricavi e costi cadono nello stesso periodo;
+- "documento": ogni riga usa la data del proprio documento;
+- "vendite" (cruscotto): come "commessa", ma conta SOLO i costi delle commesse già vendute (fatturate al
+  cliente). È il margine sulle vendite: gli acquisti non ancora collegati a una vendita restano fuori e si
+  vedono a parte (costi_non_collegati).
+"""
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.db.models import Min, Q
+
+from fatture.models import Fattura, RigaFattura
+from prodotti.models import Categoria
+
+ZERO = Decimal("0")
+RAGGRUPPAMENTI = [
+    ("prodotto", "Prodotto"),
+    ("categoria", "Categoria"),
+    ("commessa", "Commessa"),
+    ("cliente", "Cliente"),
+    ("fornitore", "Fornitore (solo costi)"),
+]
+GRANULARITA = [("", "Nessuna (totale periodo)"), ("giorno", "Giornaliera"), ("settimana", "Settimanale"),
+               ("mese", "Mensile"), ("anno", "Annuale")]
+
+
+@dataclass
+class VoceMargine:
+    periodo: str
+    chiave: object
+    etichetta: str
+    ricavi: Decimal = ZERO
+    costi: Decimal = ZERO
+    quantita_venduta: Decimal = ZERO
+    commesse: set = field(default_factory=set)
+
+    @property
+    def margine(self):
+        return self.ricavi - self.costi
+
+    @property
+    def margine_percentuale(self):
+        return (self.margine / self.ricavi * 100).quantize(Decimal("0.1")) if self.ricavi else None
+
+    @property
+    def ricarico_percentuale(self):
+        return (self.margine / self.costi * 100).quantize(Decimal("0.1")) if self.costi else None
+
+    @property
+    def margine_unitario(self):
+        return (self.margine / self.quantita_venduta).quantize(Decimal("0.0001")) if self.quantita_venduta else None
+
+
+def chiave_periodo(d, granularita):
+    if not granularita:
+        return ""
+    if granularita == "giorno":
+        return d.isoformat()
+    if granularita == "settimana":
+        anno, sett, _ = d.isocalendar()
+        return f"{anno}-S{sett:02d}"
+    if granularita == "mese":
+        return f"{d.year}-{d.month:02d}"
+    return str(d.year)
+
+
+def etichetta_periodo(chiave, granularita):
+    if granularita == "giorno" and chiave:
+        return date.fromisoformat(chiave).strftime("%d/%m/%Y")
+    if granularita == "settimana" and chiave:
+        anno, sett = chiave.split("-S")
+        lun = date.fromisocalendar(int(anno), int(sett), 1)
+        return f"Sett. {int(sett)} ({lun:%d/%m} – {lun + timedelta(days=6):%d/%m/%Y})"
+    if granularita == "mese" and chiave:
+        mesi = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
+        a, m = chiave.split("-")
+        return f"{mesi[int(m) - 1]} {a}"
+    return chiave or "Totale"
+
+
+class _Fattura:
+    __slots__ = ("direzione", "segno", "data", "commessa_id", "cliente_id", "fornitore_id")
+
+
+class _Riga:
+    """Riga di fattura "leggera" (solo i campi che servono al calcolo): con decine di migliaia di righe
+    creare gli oggetti completi del database renderebbe il calcolo molto lento."""
+    __slots__ = ("fattura_id", "commessa_id", "imponibile", "quantita", "accessoria", "prodotto_id", "prodotto_tipo",
+                 "prodotto_categoria_id", "categoria_id", "fattura")
+
+
+CAMPI = ["fattura_id", "commessa_id", "imponibile", "quantita", "accessoria", "prodotto_id", "prodotto__tipo",
+         "prodotto__categoria_id", "categoria_id", "fattura__direzione", "fattura__tipo_documento", "fattura__data",
+         "fattura__commessa_id", "fattura__cliente_id", "fattura__fornitore_id"]
+
+
+def _righe(filtro):
+    fatture = {}
+    out = []
+    for (fid, cid, imp, qta, acc, pid, ptipo, pcat, cat, direzione, tipo_doc, data_f, fcomm, fcli, fforn) in \
+            RigaFattura.objects.filter(filtro).values_list(*CAMPI).iterator(chunk_size=5000):
+        f = fatture.get(fid)
+        if f is None:
+            f = fatture[fid] = _Fattura()
+            f.direzione, f.segno, f.data = direzione, (Decimal("-1") if tipo_doc == "TD04" else Decimal("1")), data_f
+            f.commessa_id, f.cliente_id, f.fornitore_id = fcomm, fcli, fforn
+        r = _Riga()
+        r.fattura_id, r.commessa_id, r.imponibile, r.quantita, r.accessoria = fid, cid, imp, qta, acc
+        r.prodotto_id, r.prodotto_tipo, r.prodotto_categoria_id, r.categoria_id, r.fattura = pid, ptipo, pcat, cat, f
+        out.append(r)
+    return out
+
+
+def _is_accessoria(riga):
+    return riga.accessoria or (riga.prodotto_id is not None and riga.prodotto_tipo != "merce")
+
+
+def _quote(righe):
+    """Ripartisce le righe accessorie sulle righe articolo della stessa (fattura, commessa).
+    Restituisce lista di (riga_origine, riga_destinazione, importo_con_segno)."""
+    gruppi = defaultdict(list)
+    for r in righe:
+        gruppi[(r.fattura_id, r.commessa_id)].append(r)
+    out = []
+    for gruppo in gruppi.values():
+        articoli = [r for r in gruppo if not _is_accessoria(r)]
+        base = sum((abs(r.imponibile) for r in articoli), ZERO)
+        for r in gruppo:
+            valore = r.imponibile * r.fattura.segno
+            if _is_accessoria(r) and articoli and base:
+                for a in articoli:
+                    out.append((r, a, valore * abs(a.imponibile) / base))
+            else:
+                out.append((r, r, valore))
+    return out
+
+
+class _Nomi:
+    """Etichette dei gruppi, lette dal database solo per gli id che servono."""
+
+    def __init__(self):
+        self.cache = {}
+
+    def _carica(self, chiave, Modello, ids, campo):
+        dati = self.cache.setdefault(chiave, {})
+        mancanti = [i for i in ids if i not in dati]
+        for k in range(0, len(mancanti), 500):
+            dati.update(Modello.objects.filter(pk__in=mancanti[k:k + 500]).values_list("pk", campo))
+        return dati
+
+    def prepara(self, voci, gruppo):
+        from anagrafiche.models import Cliente, Fornitore
+        from ordini.models import OrdineCliente
+        from prodotti.models import Prodotto
+        ids = [k for k in voci if isinstance(k, int)]
+        if gruppo == "prodotto":
+            self.prodotti = {p: f"{c} – {d}" for p, c, d in
+                             Prodotto.objects.filter(pk__in=ids).values_list("pk", "codice", "descrizione")}
+            cat_ids = [int(k[4:]) for k in voci if isinstance(k, str) and k.startswith("cat-")]
+            self.categorie = dict(Categoria.objects.filter(pk__in=cat_ids).values_list("pk", "nome"))
+        elif gruppo == "categoria":
+            self.categorie = dict(Categoria.objects.filter(pk__in=ids).values_list("pk", "nome"))
+        elif gruppo == "commessa":
+            self.commesse = {}
+            for k in range(0, len(ids), 500):
+                self.commesse.update({pk: f"{n} – {cli or 'cliente n.d.'}" for pk, n, cli in OrdineCliente.objects.filter(
+                    pk__in=ids[k:k + 500]).values_list("pk", "numero", "cliente__denominazione")})
+        elif gruppo == "cliente":
+            self.clienti = self._carica("clienti", Cliente, ids, "denominazione")
+        elif gruppo == "fornitore":
+            self.fornitori = self._carica("fornitori", Fornitore, ids, "denominazione")
+
+    def etichetta(self, chiave, gruppo):
+        if chiave is None:
+            return {"prodotto": "Non abbinato", "categoria": "Senza categoria", "commessa": "Senza commessa",
+                    "cliente": "Cliente n.d.", "fornitore": "— Ricavi —"}[gruppo]
+        if gruppo == "prodotto":
+            if isinstance(chiave, str):
+                return f"(solo categoria) {self.categorie.get(int(chiave[4:]), '')}"
+            return self.prodotti.get(chiave, str(chiave))
+        return {"categoria": getattr(self, "categorie", {}), "commessa": getattr(self, "commesse", {}),
+                "cliente": getattr(self, "clienti", {}), "fornitore": getattr(self, "fornitori", {})}[gruppo].get(chiave, str(chiave))
+
+
+def _chiave(dest, gruppo, f, cliente_commessa):
+    if gruppo == "prodotto":
+        if dest.prodotto_id:
+            return dest.prodotto_id
+        return f"cat-{dest.categoria_id}" if dest.categoria_id else None
+    if gruppo == "categoria":
+        return dest.categoria_id or dest.prodotto_categoria_id
+    if gruppo == "commessa":
+        return dest.commessa_id or f.commessa_id
+    if gruppo == "cliente":
+        if f.direzione == "attiva" and f.cliente_id:
+            return f.cliente_id
+        return cliente_commessa.get(dest.commessa_id or f.commessa_id)
+    if gruppo == "fornitore":
+        return f.fornitore_id
+    raise ValueError(gruppo)
+
+
+def calcola_margini(data_da, data_a, gruppo="prodotto", granularita="", prodotto=None, categoria=None,
+                    commessa=None, cliente=None, criterio="commessa"):
+    """Restituisce (voci ordinate, totale VoceMargine)."""
+    # data di competenza delle commesse = prima fattura di vendita
+    solo_venduto = criterio == "vendite"
+    if solo_venduto:
+        criterio = "commessa"
+    data_commessa = {}
+    if criterio == "commessa":
+        data_commessa = dict(
+            RigaFattura.objects.filter(fattura__direzione="attiva", commessa__isnull=False)
+            .values_list("commessa_id").annotate(d=Min("fattura__data"))
+        )
+        for cid, d in Fattura.objects.filter(direzione="attiva", commessa__isnull=False).values_list(
+                "commessa_id").annotate(d=Min("data")):
+            if cid not in data_commessa or d < data_commessa[cid]:
+                data_commessa[cid] = d
+        # commesse vendute nel periodo (sottoquery: con decine di migliaia di commesse una lista sarebbe troppo lunga)
+        per_riga = RigaFattura.objects.filter(fattura__direzione="attiva", commessa__isnull=False).values(
+            "commessa_id").annotate(d=Min("fattura__data")).filter(d__range=(data_da, data_a)).values("commessa_id")
+        per_fattura = Fattura.objects.filter(direzione="attiva", commessa__isnull=False).values(
+            "commessa_id").annotate(d=Min("data")).filter(d__range=(data_da, data_a)).values("commessa_id")
+        filtro = Q(fattura__data__range=(data_da, data_a))
+        for sotto in (per_riga, per_fattura):
+            filtro |= Q(commessa_id__in=sotto) | Q(fattura__commessa_id__in=sotto)
+    else:
+        filtro = Q(fattura__data__range=(data_da, data_a))
+
+    righe = _righe(filtro)
+    cliente_commessa = {}
+    if gruppo == "cliente" or cliente is not None:
+        from ordini.models import OrdineCliente
+        ids = list({r.commessa_id or r.fattura.commessa_id for r in righe} - {None})
+        for k in range(0, len(ids), 500):
+            cliente_commessa.update(OrdineCliente.objects.filter(pk__in=ids[k:k + 500]).values_list("pk", "cliente_id"))
+
+    cat_ids = set(categoria.discendenti_ids()) if categoria is not None else None
+    voci = {}
+    totale = VoceMargine("", None, "Totale")
+
+    for origine, dest, valore in _quote(righe):
+        f = origine.fattura
+        cid = origine.commessa_id or f.commessa_id
+        if solo_venduto and f.direzione == "passiva" and cid not in data_commessa:
+            continue
+        if criterio == "commessa" and cid in data_commessa:
+            d = data_commessa[cid]
+        else:
+            d = f.data
+        if not (data_da <= d <= data_a):
+            continue
+        if prodotto is not None and dest.prodotto_id != prodotto.pk:
+            continue
+        if cat_ids is not None:
+            cat_id = dest.categoria_id or dest.prodotto_categoria_id
+            if cat_id not in cat_ids:
+                continue
+        if commessa is not None and (dest.commessa_id or f.commessa_id) != commessa.pk:
+            continue
+        if cliente is not None:
+            cli_id = f.cliente_id if f.direzione == "attiva" else cliente_commessa.get(dest.commessa_id or f.commessa_id)
+            if cli_id != cliente.pk:
+                continue
+        per = chiave_periodo(d, granularita)
+        chiave = _chiave(dest, gruppo, f, cliente_commessa)
+        voce = voci.get((per, chiave))
+        if voce is None:
+            voce = voci[(per, chiave)] = VoceMargine(per, chiave, "")
+        for v in (voce, totale):
+            if f.direzione == "attiva":
+                v.ricavi += valore
+                if origine is dest and not _is_accessoria(origine):
+                    v.quantita_venduta += origine.quantita * f.segno
+            else:
+                v.costi += valore
+            if cid:
+                v.commesse.add(cid)
+
+    nomi = _Nomi()
+    nomi.prepara({k for _, k in voci}, gruppo)
+    for v in voci.values():
+        v.etichetta = nomi.etichetta(v.chiave, gruppo)
+    for v in list(voci.values()) + [totale]:
+        v.ricavi = v.ricavi.quantize(Decimal("0.01"))
+        v.costi = v.costi.quantize(Decimal("0.01"))
+    ordinate = sorted(voci.values(), key=lambda v: (v.periodo, -v.margine))
+    return ordinate, totale
+
+
+def costi_non_collegati(data_da, data_a):
+    """Acquisti del periodo (data del documento) non collegati a una commessa già venduta."""
+    vendute = set(Fattura.objects.filter(direzione="attiva", commessa__isnull=False).values_list("commessa_id", flat=True))
+    vendute |= set(RigaFattura.objects.filter(fattura__direzione="attiva", commessa__isnull=False)
+                   .values_list("commessa_id", flat=True))
+    totale = ZERO
+    for imp, cid, fcid, tipo in RigaFattura.objects.filter(
+            fattura__direzione="passiva", fattura__data__range=(data_da, data_a)).values_list(
+            "imponibile", "commessa_id", "fattura__commessa_id", "fattura__tipo_documento"):
+        if (cid or fcid) not in vendute:
+            totale += imp * (-1 if tipo == "TD04" else 1)
+    return totale.quantize(Decimal("0.01"))
+
+
+def commesse_da_fatturare():
+    """Commesse con costi registrati ma nessuna fattura di vendita: margine ancora 'aperto'."""
+    from ordini.models import OrdineCliente
+
+    con_ricavi = set(Fattura.objects.filter(direzione="attiva", commessa__isnull=False).values_list("commessa_id", flat=True))
+    con_ricavi |= set(RigaFattura.objects.filter(fattura__direzione="attiva", commessa__isnull=False)
+                      .values_list("commessa_id", flat=True))
+    con_costi = set(RigaFattura.objects.filter(fattura__direzione="passiva", commessa__isnull=False)
+                    .values_list("commessa_id", flat=True))
+    ids = con_costi - con_ricavi
+    return OrdineCliente.objects.filter(pk__in=ids).exclude(stato__in=["annullato", "chiuso"])
+
+
+def margine_commessa(commessa):
+    ricavi = costi = ZERO
+    righe = RigaFattura.objects.filter(Q(commessa=commessa) | Q(fattura__commessa=commessa, commessa__isnull=True)) \
+        .select_related("fattura")
+    for r in righe:
+        if r.fattura.direzione == "attiva":
+            ricavi += r.imponibile * r.fattura.segno
+        else:
+            costi += r.imponibile * r.fattura.segno
+    v = VoceMargine("", commessa.pk, str(commessa), ricavi, costi)
+    return v
+
+
+# ---------------------------------------------------------------- cruscotto: dall'inizio a oggi e consiglio
+
+def riepilogo_storico(oggi=None):
+    """Margine dalla prima fattura a oggi, andamento mese per mese e categoria su cui conviene investire.
+    Il risultato resta in memoria 10 minuti (con decine di migliaia di fatture il calcolo richiede qualche secondo)."""
+    from django.core.cache import cache
+    from django.db.models import Min
+
+    from django.db.models import Count, Max
+
+    from prodotti.models import CodiceFornitore
+    oggi = oggi or date.today()
+    # la chiave cambia appena si aggiungono, tolgono o ricollegano fatture e codici: niente risultati vecchi
+    stato = Fattura.objects.aggregate(n=Count("pk"), m=Max("pk"), t=Max("imponibile"))
+    cod = CodiceFornitore.objects.aggregate(t=Max("aggiornato_il"))["t"]
+    import hashlib
+    chiave_cache = "riepilogo_storico_" + hashlib.md5(
+        f"{oggi.isoformat()}|{stato['n']}|{stato['m']}|{stato['t']}|{cod}".encode()).hexdigest()
+    pronto = cache.get(chiave_cache)
+    if pronto is not None:
+        return pronto
+    inizio = Fattura.objects.aggregate(d=Min("data"))["d"]
+    if inizio is None or inizio > oggi:
+        out = {"inizio": None, "totale": None, "mesi": [], "categorie": [], "consiglio": None, "acquisti": ZERO}
+        _salva_consigliata(None)
+        cache.set(chiave_cache, out, 600)
+        return out
+    voci, totale = calcola_margini(inizio, oggi, gruppo="categoria", granularita="mese", criterio="vendite")
+    mesi, per_cat = {}, {}
+    tre_mesi_fa = _meno_mesi(oggi.replace(day=1), 2)
+    sei_mesi_fa = _meno_mesi(oggi.replace(day=1), 5)
+    for v in voci:
+        m = mesi.setdefault(v.periodo, VoceMargine(v.periodo, None, ""))
+        m.ricavi += v.ricavi
+        m.costi += v.costi
+        c = per_cat.get(v.chiave)
+        if c is None:
+            c = per_cat[v.chiave] = {"voce": VoceMargine("", v.chiave, v.etichetta), "recenti": ZERO, "prima": ZERO}
+        c["voce"].ricavi += v.ricavi
+        c["voce"].costi += v.costi
+        inizio_mese = date.fromisoformat(v.periodo + "-01") if len(v.periodo) == 7 else None
+        if inizio_mese and inizio_mese >= tre_mesi_fa:
+            c["recenti"] += v.ricavi
+        elif inizio_mese and inizio_mese >= sei_mesi_fa:
+            c["prima"] += v.ricavi
+    # tutti i mesi dalla prima fattura a oggi, anche quelli vuoti
+    serie, m = [], inizio.replace(day=1)
+    while m <= oggi:
+        k = f"{m:%Y-%m}"
+        serie.append(mesi.get(k) or VoceMargine(k, None, ""))
+        m = _meno_mesi(m, -1)
+    categorie = sorted(per_cat.values(), key=lambda c: -c["voce"].margine)
+    consiglio = _consiglio(categorie, totale)
+    _salva_consigliata(consiglio["chiave"] if consiglio else None)
+    out = {"inizio": inizio, "totale": totale, "mesi": serie, "categorie": [c["voce"] for c in categorie],
+           "consiglio": consiglio, "acquisti": costi_non_collegati(inizio, oggi)}
+    cache.set(chiave_cache, out, 600)
+    return out
+
+
+def _meno_mesi(d, n):
+    m = d.year * 12 + (d.month - 1) - n
+    return date(m // 12, m % 12 + 1, 1)
+
+
+def _consiglio(categorie, totale):
+    """La categoria con il margine percentuale più alto, tra quelle con un peso vero sulle vendite e con costi
+    collegati (senza costi il margine sarebbe 100% e non direbbe nulla). None se i dati non bastano."""
+    if not totale or totale.ricavi <= 0:
+        return None
+    candidate = []
+    for c in categorie:
+        v = c["voce"]
+        if v.chiave is None or v.ricavi <= 0 or v.costi <= 0 or v.margine <= 0:
+            continue
+        if v.ricavi < totale.ricavi * Decimal("0.03"):
+            continue
+        crescita = ((c["recenti"] - c["prima"]) / c["prima"] * 100).quantize(Decimal("1")) if c["prima"] > 0 else None
+        candidate.append((v.margine_percentuale, v.margine, crescita, v))
+    if not candidate:
+        return None
+    perc, margine, crescita, v = max(candidate, key=lambda x: (x[0], x[1]))
+    media = totale.margine_percentuale
+    return {"chiave": v.chiave, "nome": v.etichetta, "margine_percentuale": perc, "margine": margine, "ricavi": v.ricavi,
+            "media": media, "crescita": crescita}
+
+
+def _salva_consigliata(pk):
+    try:
+        from web.models import Impostazione
+        if Impostazione.leggi("categoria_consigliata") != str(pk or ""):
+            Impostazione.scrivi("categoria_consigliata", str(pk or ""))
+    except Exception:
+        pass

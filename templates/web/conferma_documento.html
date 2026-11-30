@@ -1,0 +1,65 @@
+{% extends "web/base.html" %}
+{% block titolo %}Controlla {{ bozza.nome_originale }}{% endblock %}
+{% block contenuto %}
+<div class="breadcrumb"><a href="{% url 'web:da_confermare' %}">Da controllare</a><span>/</span><span>{{ bozza.nome_originale|truncatechars:50 }}</span></div>
+<div class="page-head">
+  <div><h1>Controlla e registra</h1>
+    <div class="sub">A sinistra il documento, a destra i dati letti automaticamente. Correggi se serve e premi Registra.</div></div>
+  <span class="badge b-warning">{{ bozza.motivo|default:"da controllare" }}</span>
+</div>
+{% if bozza.stato != "aperto" %}<ul class="flash"><li class="warning">Documento già {{ bozza.get_stato_display|lower }}. {% if bozza.risultato_url %}<a href="{{ bozza.risultato_url }}">Apri</a>{% endif %}</li></ul>{% endif %}
+
+<div class="doc-split">
+  <iframe class="pdf-frame" src="{{ bozza.file.url }}" title="Anteprima del documento"></iframe>
+
+  <form method="post" class="card">{% csrf_token %}
+    {% with f=form %}
+    {% if f.non_field_errors %}<div class="form-section"><div class="callout warn">{{ f.non_field_errors|join:" " }}</div></div>{% endif %}
+    <div class="form-section">
+      <h3>Che documento è</h3>
+      <label class="field">{{ f.destinazione }}</label>
+    </div>
+    <div class="form-section">
+      <h3>Azienda</h3>
+      <div class="form-grid">
+        <label class="field span-full {% if f.azienda.errors %}has-err{% endif %}"><span class="lbl">Scegli un'azienda già registrata</span>{{ f.azienda }}
+          <span class="help">{% if info.riconosciuta_per %}Riconosciuta per {{ info.riconosciuta_per }}{% else %}Partite IVA trovate nel PDF: {{ info.partite_iva|join:", "|default:"nessuna" }}{% endif %}</span>
+          {% for e in f.azienda.errors %}<span class="err">{{ e }}</span>{% endfor %}</label>
+      </div>
+      <div class="form-grid" id="nuova-azienda" style="margin-top:14px">
+        <label class="field span-full {% if f.nuova_denominazione.errors %}has-err{% endif %}"><span class="lbl">Oppure registra una nuova azienda · ragione sociale</span>{{ f.nuova_denominazione }}
+          {% for e in f.nuova_denominazione.errors %}<span class="err">{{ e }}</span>{% endfor %}</label>
+        <label class="field"><span class="lbl">Partita IVA</span>{{ f.partita_iva }}<span class="help">Viene memorizzata: i prossimi PDF di questa azienda entrano da soli</span></label>
+        <label class="field"><span class="lbl">Nazione</span>{{ f.nazione }}</label>
+        <label class="field"><span class="lbl">Indirizzo</span>{{ f.indirizzo }}</label>
+        <label class="field"><span class="lbl">Comune</span>{{ f.comune }}</label>
+        <label class="field"><span class="lbl">Email</span>{{ f.email }}</label>
+      </div>
+    </div>
+    <div class="form-section">
+      <h3>Dati del documento</h3>
+      <div class="form-grid">
+        <label class="field" data-solo-fattura><span class="lbl">Tipo</span>{{ f.tipo_documento }}</label>
+        <label class="field {% if f.numero.errors %}has-err{% endif %}" data-solo-fattura><span class="lbl">Numero fattura</span>{{ f.numero }}{% for e in f.numero.errors %}<span class="err">{{ e }}</span>{% endfor %}</label>
+        <label class="field" data-solo-ordine><span class="lbl">Numero d'ordine del cliente</span>{{ f.numero_ordine }}</label>
+        <label class="field {% if f.data.errors %}has-err{% endif %}"><span class="lbl">Data</span>{{ f.data }}{% for e in f.data.errors %}<span class="err">{{ e }}</span>{% endfor %}</label>
+        <label class="field"><span class="lbl">Scadenza / consegna</span>{{ f.scadenza }}</label>
+        <label class="field {% if f.imponibile.errors %}has-err{% endif %}"><span class="lbl">Imponibile €</span>{{ f.imponibile }}
+          {% if info.totale %}<span class="help">Nel PDF: totale {{ info.totale }}{% if info.iva %} · IVA {{ info.iva }}{% endif %}</span>{% endif %}
+          {% for e in f.imponibile.errors %}<span class="err">{{ e }}</span>{% endfor %}</label>
+        <label class="field"><span class="lbl">Aliquota IVA %</span>{{ f.aliquota }}</label>
+        <label class="field"><span class="lbl">Commessa</span>{{ f.commessa }}<span class="help">Vuoto: nessuna (per gli ordini viene creato il numero successivo)</span></label>
+        <label class="check span-full" data-solo-fattura>{{ f.reverse_charge }} Fornitore estero / inversione contabile (IVA da integrare)</label>
+        <label class="field span-full"><span class="lbl">Descrizione</span>{{ f.descrizione }}</label>
+      </div>
+    </div>
+    {% endwith %}
+    {% if bozza.stato == "aperto" %}
+    <div class="sticky-actions" style="margin:0;border-radius:0 0 var(--radius) var(--radius);box-shadow:none;border-width:1px 0 0">
+      <button class="btn btn-danger left" name="azione" value="scarta" formnovalidate><svg class="i"><use href="#i-trash"/></svg>Scarta</button>
+      <button class="btn btn-primary"><svg class="i"><use href="#i-check"/></svg>Registra</button>
+    </div>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

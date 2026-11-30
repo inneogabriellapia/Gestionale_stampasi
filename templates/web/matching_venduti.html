@@ -1,0 +1,38 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Prodotti venduti · Matching{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Matching codici</h1>
+    <div class="sub">I vostri prodotti venduti (fatture emesse, solo imponibile) messi a confronto con gli acquisti dagli stessi prodotti dai fornitori (fatture ricevute abbinate): prezzo medio, costo medio e margine per pezzo.</div></div>
+</div>
+<section class="card card-flush">
+  <form class="toolbar" method="get">
+    <div class="seg">
+      <a href="?stato=da_verificare">Da verificare</a><a href="?stato=proposto">Proposti</a>
+      <a href="?stato=confermato">Confermati</a><a href="?stato=">Tutti</a>
+      <a href="?stato=venduti" class="on">Prodotti venduti</a></div>
+    <input type="hidden" name="stato" value="venduti">
+    <label class="field"><span class="lbl">Anno</span><select name="anno">{% for a in anni %}<option value="{{ a }}" {% if a == anno %}selected{% endif %}>{{ a|stringformat:"s" }}</option>{% empty %}<option>{{ anno|stringformat:"s" }}</option>{% endfor %}</select></label>
+    <label class="field"><span class="lbl">Categoria</span><select name="categoria"><option value="">Tutte</option>
+      {% for c in categorie %}<option value="{{ c.pk }}" {% if filtri.categoria == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+    <label class="field grow"><span class="lbl">Cerca</span><input name="q" value="{{ filtri.q }}" placeholder="Codice o nome del prodotto"></label>
+    <button class="btn btn-secondary">Mostra</button>
+  </form>
+  <div class="card-b muted small">{{ pagina.paginator.count }} prodotti venduti nel {{ anno|stringformat:"s" }} · imponibile € {{ totali.ricavi|default:0|euro }}</div>
+  {% if pagina %}
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Prodotto</th><th>Categoria</th><th class="num">Pezzi</th><th class="num">Ricavi (imponibile)</th>
+      <th class="num">Prezzo medio</th><th>Codici dei fornitori</th><th class="num">Costo medio</th><th class="num">Margine per pezzo</th></tr></thead>
+    <tbody>{% for g in pagina %}
+    <tr><td><div class="cell-main">{% with u=g.prodotto__codice|url_sito %}{% if u %}<a class="strong mono" href="{{ u }}" target="_blank" rel="noopener" title="Apri sul sito StampaSi">{{ g.prodotto__codice }}</a>{% else %}<span class="strong mono">{{ g.prodotto__codice }}</span>{% endif %}{% endwith %}<span class="sub">{{ g.prodotto__descrizione|truncatechars:70 }}</span></div></td>
+      <td>{{ g.prodotto__categoria__nome|default:"—" }}</td>
+      <td class="num">{{ g.qta|floatformat:"-0" }}</td><td class="num">{{ g.ricavi|euro }}</td>
+      <td class="num">{% if g.prezzo_medio is not None %}{{ g.prezzo_medio|euro:4 }}{% endif %}</td>
+      <td>{% for cf in g.codici %}<div class="small"><span class="mono">{{ cf.codice_fornitore }}</span> <span class="muted">{{ cf.fornitore.denominazione|truncatechars:18 }}</span></div>{% empty %}<span class="muted small">nessun codice fornitore collegato</span>{% endfor %}</td>
+      <td class="num">{% if g.costo_medio is not None %}{{ g.costo_medio|euro:4 }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="num strong {% if g.margine_unitario is not None %}{{ g.margine_unitario|classe_margine }}{% endif %}">{% if g.margine_unitario is not None %}{{ g.margine_unitario|euro:4 }}{% endif %}</td></tr>
+    {% endfor %}</tbody></table></div>
+  {% include "web/_pager.html" %}
+  {% else %}<div class="empty"><h3>Nessuna vendita</h3><p>Nessuna vendita registrata per quest'anno.</p></div>{% endif %}
+</section>
+{% endblock %}
