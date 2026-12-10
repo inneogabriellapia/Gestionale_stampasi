@@ -476,7 +476,7 @@ def fatture(request):
     pagina = Paginator(qs, 50).get_page(request.GET.get("pagina"))
     from . import vendite_automatiche
     from .models import Impostazione
-    onedrive = _contesto_onedrive(request) if direzione == "attiva" and request.user.is_staff else {}
+    onedrive = _contesto_onedrive(request) if direzione == "passiva" and request.user.is_staff else {}
     return render(request, "web/fatture.html", {**onedrive, "pagina": pagina, "totali": totali, "filtri": request.GET,
                                                 "oggi_data": date.today(),
                                                 "vendite_sito": vendite_automatiche.configurato(),
@@ -1087,7 +1087,7 @@ def importa_onedrive(request):
     if request.method == "POST" and request.POST.get("azione", "").startswith("pc_"):
         return _copia_pc_azioni(request)
     if request.method != "POST":
-        return _torna_onedrive()           # "Leggi da OneDrive" adesso è dentro Fatture emesse
+        return _torna_onedrive()           # "Leggi da OneDrive" adesso è dentro Fatture ricevute
     cartelle = cartelle_principali()
     if request.method == "POST":
         azione = request.POST.get("azione")
@@ -1167,7 +1167,7 @@ TUTTE_LE_CARTELLE = "__tutte__"
 
 
 def _torna_onedrive():
-    return redirect(f"{reverse('web:fatture')}?direzione=attiva&onedrive=1#onedrive")
+    return redirect(f"{reverse('web:fatture')}?direzione=passiva&onedrive=1#onedrive")
 
 
 def _cartelle_scelte(request, cartelle):
@@ -1179,7 +1179,7 @@ def _cartelle_scelte(request, cartelle):
 
 
 def _contesto_onedrive(request):
-    """I dati del riquadro "Leggi da OneDrive" in Fatture emesse."""
+    """I dati del riquadro "Leggi da OneDrive" in Fatture ricevute."""
     from .archivio_locale import radice
     from .importa_onedrive import (cartelle_principali, da_riprendere, impostazioni_automatico, in_corso,
                                    prossimo_aggiornamento)

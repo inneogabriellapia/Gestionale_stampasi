@@ -96,7 +96,7 @@ PAGINE = {
         "titolo": "Leggi da OneDrive",
         "serve": "Registra da sola fatture ricevute, conferme d'ordine, fatture emesse, commesse e fornitori leggendo i PDF e gli XML delle cartelle OneDrive. Margini, cruscotto e matching si aggiornano di conseguenza.",
         "passi": [
-            "Si trova in Fatture emesse, riquadro \"Leggi da OneDrive\". Nel menu a tendina scegli \"Tutte le cartelle\" oppure una sola: il programma capisce dal nome cosa contengono (es. \"ANDA FATTURE\" = fatture ricevute da ANDA, \"MID OCEAN ORDINI\" = conferme d'ordine, \"01. VENDITE\" = vendite).",
+            "Si trova in Fatture ricevute, riquadro \"Leggi da OneDrive\". Nel menu a tendina scegli \"Tutte le cartelle\" oppure una sola: il programma capisce dal nome cosa contengono (es. \"ANDA FATTURE\" = fatture ricevute da ANDA, \"MID OCEAN ORDINI\" = conferme d'ordine, \"01. VENDITE\" = vendite).",
             "Premi \"Leggi\": la pagina mostra l'avanzamento. Puoi continuare a lavorare.",
             "Alla fine apri \"Da controllare\": lì trovi i documenti a cui mancava qualche dato. Conferma o correggi.",
             "Dopo la prima lettura il gestionale ricontrolla da solo le stesse cartelle (di base ogni 60 minuti) e legge solo i file nuovi.",

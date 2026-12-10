@@ -4,7 +4,7 @@
 <div class="breadcrumb"><a href="{% url 'web:archivio' %}">Archivio OneDrive</a>{% for nome, p in briciole %}<span>/</span>{% if forloop.last and not q %}<span>{{ nome }}</span>{% else %}<a href="?p={{ p|urlencode }}">{{ nome }}</a>{% endif %}{% endfor %}</div>
 <div class="page-head"><div><h1>{% if q %}Risultati per “{{ q }}”{% elif briciole %}{{ briciole|last|first }}{% else %}Archivio OneDrive{% endif %}</h1>
   <div class="sub">{% if modo == "locale" %}Lettura diretta dalla OneDrive sincronizzata su questo PC: sola lettura, sempre aggiornata, nessuno spazio Supabase usato.{% else %}Copia delle cartelle di OneDrive salvata su Supabase. Si apre solo dal gestionale, con il proprio utente.{% endif %}</div></div>
-  {% if modo == "locale" %}<div class="actions"><a class="btn btn-primary" href="{% url 'web:fatture' %}?direzione=attiva&amp;onedrive=1#onedrive"><svg class="i"><use href="#i-sparkle"/></svg>Leggi fatture e ordini</a></div>{% endif %}</div>
+  {% if modo == "locale" %}<div class="actions"><a class="btn btn-primary" href="{% url 'web:fatture' %}?direzione=passiva&amp;onedrive=1#onedrive"><svg class="i"><use href="#i-sparkle"/></svg>Leggi fatture e ordini</a></div>{% endif %}</div>
 {% if errore %}<div class="callout warn"><svg class="i"><use href="#i-alert"/></svg>{{ errore }}</div>{% endif %}
 <section class="card card-flush">
   {% if modo == "locale" %}

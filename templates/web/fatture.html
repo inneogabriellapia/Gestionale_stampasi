@@ -40,8 +40,8 @@
   </form>
 </details>
 {% include "web/_lavoro.html" with l=lavoro_vendite %}
-{% include "web/_leggi_onedrive.html" %}
 {% endif %}
+{% if filtri.direzione == "passiva" and request.user.is_staff %}{% include "web/_leggi_onedrive.html" %}{% endif %}
 {% if request.user.is_staff and filtri.direzione %}
 <details class="card" style="margin-bottom:16px"><summary class="card-b"><b>Segna come saldate</b> le fatture già pagate (utile per lo storico importato)</summary>
   <form method="post" class="card-b actions">{% csrf_token %}

@@ -907,10 +907,10 @@ class LetturaOneDriveTest(TestCase):
                 self.assertEqual((imp6.creati, imp6.gia_letti), (n_prima, 0))
                 self.assertEqual(Fattura.objects.filter(documento__startswith="od/ROSSI FATTURE/").count(), n_prima)
                 self.assertEqual(sorted(Fattura.objects.values_list("protocollo", flat=True)), [4, 5, 6, 7])
-                r = self.client.get(reverse("web:importa_onedrive"), follow=True)     # ora è in Fatture emesse
+                r = self.client.get(reverse("web:importa_onedrive"), follow=True)     # ora è in Fatture ricevute
                 self.assertContains(r, 'value="ROSSI FATTURE"')
                 self.assertNotContains(r, 'value="ROSSI FATTURE +TIMBRO"')           # le +TIMBRO non si scelgono
-                self.assertContains(self.client.get(reverse("web:fatture") + "?direzione=attiva"), "Leggi da OneDrive")
+                self.assertContains(self.client.get(reverse("web:fatture") + "?direzione=passiva"), "Leggi da OneDrive")
 
 
 XML_SITO = """<?xml version="1.0" encoding="UTF-8"?>
@@ -1166,8 +1166,10 @@ class MenuCartelleOneDriveTest(TestCase):
             for n in ("ANDA FATTURE", "ANDA FATTURE +TIMBRO", "MID OCEAN ORDINI"):
                 (base / n).mkdir()
             with override_settings(ONEDRIVE_DIR=str(base), ARCHIVIO_ONEDRIVE="locale"):
-                html = self.client.get(reverse("web:fatture") + "?direzione=attiva").content.decode()
+                html = self.client.get(reverse("web:fatture") + "?direzione=passiva").content.decode()
                 self.assertIn("Tutte le cartelle", html)
+                self.assertNotIn("Tutte le cartelle", self.client.get(reverse("web:fatture") + "?direzione=attiva")
+                                 .content.decode())                       # non nelle fatture emesse
                 self.assertIn('value="MID OCEAN ORDINI"', html)
                 with mock.patch("web.importa_onedrive.avvia") as avvia:
                     self.client.post(reverse("web:importa_onedrive"), {"azione": "avvia", "cartella": "__tutte__"})
@@ -1667,9 +1669,11 @@ class MenuEVenditeOrarieTest(TestCase):
         u = User.objects.create_superuser("m", "m@d.it", "x")
         self.client.force_login(u)
         with self.settings(ONEDRIVE_DIR="", ARCHIVIO_ONEDRIVE="locale"):
+            r = self.client.get(reverse("web:fatture") + "?direzione=passiva")
+            self.assertContains(r, reverse("web:importa_onedrive"))           # Leggi da OneDrive nelle ricevute
             r = self.client.get(reverse("web:fatture") + "?direzione=attiva")
-            self.assertContains(r, reverse("web:importa_onedrive"))
-            self.assertContains(r, "ogni ora")
+            self.assertNotContains(r, reverse("web:importa_onedrive"))
+            self.assertContains(r, "ogni ora")                                # vendite del sito nelle emesse
         self.assertTrue(va.configurato())
         self.assertEqual(va.ore(), 1)
         self.assertIn("year=", va.indirizzo())
