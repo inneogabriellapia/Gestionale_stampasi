@@ -20,7 +20,10 @@
     <span class="grow"><b>Vendite del sito</b> · {% if vendite_sito %}lette in automatico dall'area admin {% if vendite_sito_ore == 1 %}ogni ora{% elif vendite_sito_ore %}ogni {{ vendite_sito_ore|floatformat:"-1" }} ore{% else %}solo a mano{% endif %}{% else %}non collegate: inserisci l'indirizzo dell'esportazione{% endif %}
       <div class="muted small">{% if vendite_sito_in_corso %}Lettura in corso…{% elif vendite_sito_esito %}Ultima lettura: {{ vendite_sito_esito }}{% endif %} · clicca qui per le impostazioni</div></span>
     {% if vendite_sito %}<form method="post">{% csrf_token %}<input type="hidden" name="azione" value="vendite_sito">
-      <button class="btn btn-secondary" {% if vendite_sito_in_corso %}disabled{% endif %}><svg class="i"><use href="#i-sparkle"/></svg>Aggiorna dal sito</button></form>{% endif %}
+      <button class="btn btn-secondary" {% if vendite_sito_in_corso or lavoro_vendite.attivo or lavoro_vendite.in_pausa %}disabled{% endif %}><svg class="i"><use href="#i-sparkle"/></svg>Aggiorna dal sito</button></form>
+    <form method="post" style="display:flex;align-items:center;gap:8px">{% csrf_token %}<input type="hidden" name="azione" value="vendite_auto">
+      <label class="check" style="margin:0"><input type="checkbox" name="acceso" value="1" {% if vendite_sito_ore %}checked{% endif %}> Aggiorna da solo {% if vendite_sito_ore and vendite_sito_ore != 1 %}ogni {{ vendite_sito_ore|floatformat:"-1" }} ore{% else %}ogni ora{% endif %}</label>
+      <button class="btn btn-secondary btn-sm">Salva</button></form>{% endif %}
   </summary>
   <form method="post" class="card-b form-grid" style="border-top:1px solid var(--border)">{% csrf_token %}
     <label class="field span-full"><span class="lbl">Indirizzo dell'esportazione (area admin del sito)</span>
@@ -36,6 +39,8 @@
     </div>
   </form>
 </details>
+{% include "web/_lavoro.html" with l=lavoro_vendite %}
+{% include "web/_leggi_onedrive.html" %}
 {% endif %}
 {% if request.user.is_staff and filtri.direzione %}
 <details class="card" style="margin-bottom:16px"><summary class="card-b"><b>Segna come saldate</b> le fatture già pagate (utile per lo storico importato)</summary>

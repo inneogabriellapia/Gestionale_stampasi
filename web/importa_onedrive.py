@@ -544,10 +544,16 @@ def impostazioni_automatico():
 
 
 def cartelle_salvate():
-    """Le cartelle da rileggere: quelle dell'ultima lettura fatta a mano."""
+    """Le cartelle da rileggere: quelle dell'ultima lettura fatta a mano con "Tutte le cartelle".
+    Una lettura di una sola cartella (scelta nel menu a tendina) non restringe l'aggiornamento automatico."""
     principali = cartelle_principali()
     nomi = {c["nome"] for c in principali}
-    ultima = ImportazioneOneDrive.objects.filter(automatica=False).exclude(cartelle=[]).first()
+    leggibili = [c for c in nomi if not classifica(c)["tipo"] == "timbrate"]
+    ultima = None
+    for imp in ImportazioneOneDrive.objects.filter(automatica=False).exclude(cartelle=[])[:50]:
+        if len(imp.cartelle) > 1 or len(leggibili) <= 1:
+            ultima = imp
+            break
     salvate = [c for c in (ultima.cartelle if ultima else []) if c in nomi]
     return salvate or [c["nome"] for c in principali if c["predefinita"]]
 

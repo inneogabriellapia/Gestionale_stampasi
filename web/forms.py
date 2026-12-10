@@ -35,8 +35,8 @@ class MarginiForm(forms.Form):
                               widget=forms.NumberInput(attrs={"style": "width:100px"}))
     data_da = forms.DateField(label="Dal", widget=DateInput(), required=False)
     data_a = forms.DateField(label="Al", widget=DateInput(), required=False)
-    gruppo = forms.ChoiceField(label="Raggruppa per", choices=RAGGRUPPAMENTI, initial="prodotto")
-    granularita = forms.ChoiceField(label="Dettaglio", choices=GRANULARITA, required=False, initial="giorno")
+    gruppo = forms.ChoiceField(label="Una riga per", choices=RAGGRUPPAMENTI, initial="prodotto")
+    granularita = forms.ChoiceField(label="Dividi il periodo per", choices=GRANULARITA, required=False, initial="giorno")
     prodotto = forms.CharField(label="Solo prodotto", required=False, max_length=60,
                                widget=forms.TextInput(attrs={"placeholder": "codice, es. SHC099"}))
     categoria = forms.ModelChoiceField(label="Solo categoria", queryset=Categoria.objects.all(), required=False,
@@ -98,10 +98,10 @@ class MarginiForm(forms.Form):
         if c is None:
             raise forms.ValidationError("Cliente non trovato: scrivi la partita IVA o il nome esatto.")
         return c
-    criterio = forms.ChoiceField(label="Costi considerati", choices=[
-        ("vendite", "Solo costi delle commesse vendute"),
-        ("commessa", "Tutti, alla data della vendita"),
-        ("documento", "Tutti, alla data del fornitore"),
+    criterio = forms.ChoiceField(label="Quali costi contare", choices=[
+        ("vendite", "Solo delle commesse già vendute"),
+        ("commessa", "Tutti, nel giorno della vendita"),
+        ("documento", "Tutti, nel giorno della fattura del fornitore"),
     ], initial="vendite")
 
 

@@ -17,6 +17,10 @@ log = logging.getLogger("stampasi")
 MAX_MB_ARCHIVIO = 2048     # dimensione massima dei file estratti da uno zip
 
 
+class Interrotta(Exception):
+    """Lettura fermata dall'utente (Stoppa o Ferma): le fatture già salvate restano."""
+
+
 def file_xml(cartella: Path):
     """Elenca i file XML di una cartella (anche dentro gli zip), ordinati: prima le fatture, poi le note di credito."""
     from fatture.importers.sito import e_nota_credito
@@ -40,8 +44,9 @@ def file_xml(cartella: Path):
 
 
 def esegui(cartella: Path, anni, imp: ImportazioneVendite, cancella_cartella=False, matching_in_sottofondo=False,
-           avviso_se_niente=True):
-    """avviso_se_niente=False (aggiornamento automatico): il messaggio in alto compare solo se arrivano fatture nuove."""
+           avviso_se_niente=True, controllo=None):
+    """avviso_se_niente=False (aggiornamento automatico): il messaggio in alto compare solo se arrivano fatture nuove.
+    controllo(documenti_letti): per la percentuale; se solleva Interrotta la lettura si ferma (le fatture già salvate restano)."""
     from fatture.importers.sito import Importatore, anno_dal_nome, e_nota_credito
 
     from .models import Avviso
@@ -66,7 +71,7 @@ def esegui(cartella: Path, anni, imp: ImportazioneVendite, cancella_cartella=Fal
                 "Ricarica la pagina per aggiornare.")[:1000])
 
     try:
-        imp_s = Importatore(anni, avanzamento)
+        imp_s = Importatore(anni, avanzamento, controllo)
         for p in file_xml(cartella):
             anno = anno_dal_nome(p.name)
             if anni and anno and anno not in anni:
@@ -99,6 +104,11 @@ def esegui(cartella: Path, anni, imp: ImportazioneVendite, cancella_cartella=Fal
                 matching.ricalcola_tutti()
         except Exception:
             log.exception("Matching dopo l'importazione vendite non riuscito")
+    except Interrotta:
+        imp.stato = "errore"
+        imp.messaggi = "Fermata a mano: le fatture già lette restano, le altre si leggono al prossimo aggiornamento.\n" + imp.messaggi
+        if avviso.pk is not None:
+            Avviso.objects.filter(pk=avviso.pk).delete()
     except Exception as exc:
         log.exception("Importazione vendite non riuscita")
         imp.stato = "errore"

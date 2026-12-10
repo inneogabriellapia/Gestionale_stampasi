@@ -1,13 +1,12 @@
-{% extends "web/base.html" %}{% load gest %}
-{% block titolo %}Leggi da OneDrive{% endblock %}
-{% block testa %}{% if corrente %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
-{% block contenuto %}
-<div class="page-head">
-  <div><h1>Leggi da OneDrive</h1>
-    <div class="sub">Il gestionale apre i PDF e gli XML delle cartelle scelte e registra da solo fatture, conferme d'ordine, commesse e fornitori, come se li aveste trascinati uno a uno. Sul server i file arrivano dai PC dell'ufficio (riquadro "Copia dai PC").</div></div>
-  <div class="actions"><a class="btn btn-secondary" href="{% url 'web:archivio' %}"><svg class="i"><use href="#i-inbox"/></svg>Archivio OneDrive</a></div>
-</div>
-
+{% load gest %}{# "Leggi da OneDrive" dentro Fatture emesse (prima era una pagina a sé) #}
+<details class="card" id="onedrive" style="margin-bottom:16px" {% if corrente or da_riprendere or chiave_pc_nuova or request.GET.onedrive %}open{% endif %}>
+  <summary class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <span class="ico"><svg class="i"><use href="#i-sparkle"/></svg></span>
+    <span class="grow"><b>Leggi da OneDrive</b> · {% if corrente %}lettura in corso ({{ corrente.percentuale }}%){% elif da_riprendere %}lettura in pausa{% elif auto_acceso %}aggiornamento automatico acceso{% else %}aggiornamento automatico spento{% endif %}
+      <div class="muted small">Il gestionale apre i PDF e gli XML delle cartelle OneDrive e registra da solo fatture, conferme d'ordine, commesse e fornitori. · clicca qui per aprire</div></span>
+    {% if ha_archivio %}<a class="btn btn-secondary" href="{% url 'web:archivio' %}"><svg class="i"><use href="#i-inbox"/></svg>Archivio OneDrive</a>{% endif %}
+  </summary>
+  <div class="card-b" style="border-top:1px solid var(--border)">
 {% if request.user.is_superuser %}
 <details class="card" style="margin-bottom:16px" {% if not pc_copia or chiave_pc_nuova or pc_fermi %}open{% endif %}>
   <summary class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
@@ -31,13 +30,13 @@
         <td>{% if p.ultimo_contatto %}{{ p.ultimo_contatto|date:"d/m/Y H:i" }}{% if p.ultimo_ip %} <span class="muted small">{{ p.ultimo_ip }}</span>{% endif %}{% else %}<span class="muted">mai</span>{% endif %}</td>
         <td>{{ p.file_ricevuti }}</td>
         <td class="muted small">{{ p.ultimo_esito|default:"—" }}</td>
-        <td><form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="pc" value="{{ p.pk }}">
+        <td><form method="post" action="{% url 'web:importa_onedrive' %}" style="display:inline">{% csrf_token %}<input type="hidden" name="pc" value="{{ p.pk }}">
           {% if p.attivo %}<button class="btn btn-secondary btn-sm" name="azione" value="pc_revoca" data-conferma="Revocare la chiave di {{ p.nome }}?">Revoca</button>
           {% else %}<button class="btn btn-secondary btn-sm" name="azione" value="pc_riattiva">Riattiva</button>
           <button class="btn btn-danger btn-sm" name="azione" value="pc_elimina">Elimina</button>{% endif %}</form></td>
       </tr>{% endfor %}</tbody></table></div>
     {% endif %}
-    <form method="post" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">{% csrf_token %}
+    <form method="post" action="{% url 'web:importa_onedrive' %}" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">{% csrf_token %}
       <label class="field" style="margin:0"><span class="lbl">Nome del PC da aggiungere</span><input name="nome" placeholder="es. PC Gabriella" maxlength="100" required></label>
       <button class="btn btn-primary" name="azione" value="pc_aggiungi">Crea la chiave</button>
       <a class="btn btn-secondary" href="{% url 'web:copia_pc_programma' %}">Scarica il programma per i PC</a>
@@ -50,14 +49,14 @@
 {% if not radice %}<div class="callout warn"><svg class="i"><use href="#i-alert"/></svg><span>{% if pc_copia %}Non è ancora arrivato nessun file dai PC: controlla che il programma sia attivo su un PC acceso.{% else %}Cartella OneDrive non trovata su questo computer: aggiungi un PC dell'ufficio qui sopra ("Copia dai PC").{% endif %}</span></div>{% else %}
 
 <section class="card" style="margin-bottom:16px"><div class="card-b" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-  {% if not corrente %}<form method="post">{% csrf_token %}<button class="btn btn-primary" name="azione" value="aggiorna_ora"><svg class="i"><use href="#i-sparkle"/></svg>Aggiorna adesso</button></form>{% endif %}
-  <form method="post" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="azione" value="automatico">
+  {% if not corrente %}<form method="post" action="{% url 'web:importa_onedrive' %}">{% csrf_token %}<button class="btn btn-primary" name="azione" value="aggiorna_ora"><svg class="i"><use href="#i-sparkle"/></svg>Aggiorna adesso</button></form>{% endif %}
+  <form method="post" action="{% url 'web:importa_onedrive' %}" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="azione" value="automatico">
     <label class="check" style="margin:0"><input type="checkbox" name="acceso" value="1" {% if auto_acceso %}checked{% endif %}> Aggiorna da solo ogni</label>
     <select name="minuti" aria-label="Ogni quanto" style="width:auto;min-width:130px">{% for m, t in scelte_minuti %}<option value="{{ m }}" {% if m == auto_minuti %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
     <button class="btn btn-secondary btn-sm">Salva</button></form>
   <span class="muted small">{% if corrente %}Lettura in corso: l'aggiornamento automatico riparte quando finisce.{% elif prossimo %}Prossimo aggiornamento automatico verso le {{ prossimo|date:"H:i" }} (non è immediato: per leggere subito usa "Aggiorna adesso").{% else %}Aggiornamento automatico spento: usa "Aggiorna adesso".{% endif %}
     {% if ultima_auto %}Ultimo automatico: {{ ultima_auto.avviata_il|date:"d/m H:i" }} · {{ ultima_auto.get_stato_display|lower }} · {{ ultima_auto.creati }} nuovi.{% endif %}
-    Si leggono solo i file nuovi o cambiati delle cartelle spuntate qui sotto.</span>
+    Si leggono solo i file nuovi o cambiati.</span>
 </div></section>
 {% if da_riprendere %}
 <section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Lettura {{ da_riprendere.get_stato_display|lower }}</h2></div><div class="card-b">
@@ -65,15 +64,15 @@
   <div class="kpi-bar"><span style="width:{{ da_riprendere.percentuale }}%;background:var(--warning)"></span></div>
   <p class="muted small" style="margin-top:8px">{{ da_riprendere.file_letti|add:da_riprendere.gia_letti }} di {{ da_riprendere.file_totali }} file{% if da_riprendere.ultimo_file %} · ultimo: {{ da_riprendere.ultimo_file|truncatechars:90 }}{% endif %}</p>
   <div style="display:flex;gap:8px;margin-top:8px">
-    <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="azione" value="riprendi">
+    <form method="post" action="{% url 'web:importa_onedrive' %}" style="display:inline">{% csrf_token %}<input type="hidden" name="azione" value="riprendi">
       <button class="btn btn-primary"><svg class="i"><use href="#i-sparkle"/></svg>Riprendi</button></form>
-    <form method="post" style="display:inline" data-conferma="Chiudere del tutto questa lettura?">{% csrf_token %}<input type="hidden" name="azione" value="ferma">
+    <form method="post" action="{% url 'web:importa_onedrive' %}" style="display:inline" data-conferma="Chiudere del tutto questa lettura?">{% csrf_token %}<input type="hidden" name="azione" value="ferma">
       <button class="btn btn-danger"><svg class="i"><use href="#i-x"/></svg>Ferma</button></form>
   </div>
 </div></section>
 {% endif %}
 {% if corrente %}
-<section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Lettura in corso{% if corrente.automatica %} (automatica){% endif %}</h2></div><div class="card-b">
+<section class="card" style="margin-bottom:16px" data-ricarica="4"><div class="card-h"><h2>Lettura in corso{% if corrente.automatica %} (automatica){% endif %}</h2></div><div class="card-b">
   <div class="kpi-value">{{ corrente.percentuale }}%</div>
   <div class="kpi-bar"><span style="width:{{ corrente.percentuale }}%;background:var(--primary)"></span></div>
   <div class="facts" style="margin-top:12px">
@@ -86,40 +85,37 @@
   </div>
   <p class="muted small" style="margin-top:10px;word-break:break-all">Ora: {{ corrente.ultimo_file }}</p>
   <div style="display:flex;gap:8px;margin-top:8px">
-    <form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="azione" value="stoppa">
+    <form method="post" action="{% url 'web:importa_onedrive' %}" style="display:inline">{% csrf_token %}<input type="hidden" name="azione" value="stoppa">
       <button class="btn btn-secondary" title="Mette in pausa: la percentuale resta e poi premi Riprendi">Stoppa</button></form>
-    <form method="post" style="display:inline" data-conferma="Fermare del tutto la lettura? (Per una pausa usa Stoppa)">{% csrf_token %}<input type="hidden" name="azione" value="ferma">
+    <form method="post" action="{% url 'web:importa_onedrive' %}" style="display:inline" data-conferma="Fermare del tutto la lettura? (Per una pausa usa Stoppa)">{% csrf_token %}<input type="hidden" name="azione" value="ferma">
       <button class="btn btn-danger"><svg class="i"><use href="#i-x"/></svg>Ferma</button></form>
   </div>
   <p class="muted small" style="margin-top:8px">La pagina si aggiorna da sola. Puoi chiuderla: la lettura continua finché il gestionale resta acceso. Se la fermi, alla prossima riparte dai file non ancora letti.</p>
 </div></section>
 {% endif %}
 
-<form method="post">{% csrf_token %}
+<form method="post" action="{% url 'web:importa_onedrive' %}">{% csrf_token %}
 <section class="card card-flush">
   <div class="card-h" style="padding:16px 18px 0"><h2>Cartelle da leggere</h2></div>
-  <div class="table-wrap"><table class="tbl">
-    <thead><tr><th style="width:40px"></th><th>Cartella</th><th>Cosa contiene</th><th>Fornitore</th></tr></thead>
-    <tbody>{% for c in cartelle %}
-      <tr><td><input type="checkbox" name="cartella" value="{{ c.nome }}" {% if c.scelta and c.tipo != "timbrate" %}checked{% endif %} {% if corrente or c.tipo == "timbrate" %}disabled{% endif %} aria-label="Leggi {{ c.nome }}"></td>
-        <td><a href="{% url 'web:archivio' %}?p={{ c.nome|urlencode }}">{{ c.nome }}</a></td>
-        <td>{% if c.tipo == "timbrate" or c.tipo == "altro" %}<span class="muted">{{ c.etichetta }}</span>{% else %}{{ c.etichetta }}{% endif %}</td>
-        <td>{{ c.fornitore|default:"—" }}</td></tr>{% empty %}
-      <tr><td colspan="4" class="muted">Nessuna cartella in OneDrive.</td></tr>{% endfor %}
-    </tbody></table></div>
+  <div class="card-b actions">
+    <label class="field"><span class="lbl">Cartella da leggere</span><select name="cartella" {% if corrente %}disabled{% endif %}>
+      <option value="{{ tutte_le_cartelle }}">Tutte le cartelle</option>
+      {% for c in cartelle %}{% if c.tipo != "timbrate" %}<option value="{{ c.nome }}">{{ c.nome }} · {{ c.etichetta }}{% if c.fornitore %} · {{ c.fornitore }}{% endif %}</option>{% endif %}{% endfor %}</select></label>
+    {% if not cartelle %}<span class="muted small">Nessuna cartella in OneDrive.</span>{% endif %}
+  </div>
   {% if not corrente %}<div class="card-b actions">
     <label class="check"><input type="checkbox" name="rileggi" value="1" checked> Rileggi anche i documenti ancora da controllare</label>
   </div>
   <div class="card-b" style="border-top:1px solid var(--border)">
-    <details><summary><b>Rileggi da zero</b> le cartelle scelte (per correggere letture sbagliate)</summary>
-      <p class="muted small" style="margin:8px 0">Cancella fatture, ordini e documenti da controllare registrati da queste cartelle e le rilegge con le regole aggiornate. I file su OneDrive non vengono toccati. Le fatture caricate a mano o da altre cartelle restano.</p>
+    <details><summary><b>Rileggi da zero</b> la cartella scelta (o tutte) per correggere letture sbagliate</summary>
+      <p class="muted small" style="margin:8px 0">Cancella fatture, ordini e documenti da controllare registrati dalla cartella scelta (o da tutte) e le rilegge con le regole aggiornate. I file su OneDrive non vengono toccati. Le fatture caricate a mano o da altre cartelle restano.</p>
       <div class="actions"><label class="check"><input type="checkbox" name="da_zero" value="1"> Sì, rileggi da zero</label>
         <label class="field"><span class="lbl">Per confermare scrivi CANCELLA</span><input name="conferma_da_zero" autocomplete="off" maxlength="10"></label>
-        <button class="btn btn-danger btn-sm" name="azione" value="togli" title="Toglie quanto registrato dalle cartelle scelte senza rileggerle">Togli dal gestionale senza rileggere</button></div>
+        <button class="btn btn-danger btn-sm" name="azione" value="togli" title="Toglie quanto registrato dalla cartella scelta senza rileggerla">Togli dal gestionale senza rileggere</button></div>
     </details>
   </div>
   <div class="card-b actions">
-    <button class="btn btn-primary" name="azione" value="avvia"><svg class="i"><use href="#i-sparkle"/></svg>Leggi le cartelle scelte</button>
+    <button class="btn btn-primary" name="azione" value="avvia"><svg class="i"><use href="#i-sparkle"/></svg>Leggi</button>
     <span class="muted small">Si leggono solo i file nuovi o cambiati: {{ n_file }} file sono già stati letti.</span>
   </div>{% endif %}
 </section>
@@ -146,4 +142,5 @@
 </div></section>
 {% endif %}
 {% endif %}
-{% endblock %}
+  </div>
+</details>

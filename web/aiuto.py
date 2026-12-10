@@ -96,16 +96,16 @@ PAGINE = {
         "titolo": "Leggi da OneDrive",
         "serve": "Registra da sola fatture ricevute, conferme d'ordine, fatture emesse, commesse e fornitori leggendo i PDF e gli XML delle cartelle OneDrive. Margini, cruscotto e matching si aggiornano di conseguenza.",
         "passi": [
-            "Spunta le cartelle da leggere: il programma capisce dal nome cosa contengono (es. \"ANDA FATTURE\" = fatture ricevute da ANDA, \"MID OCEAN ORDINI\" = conferme d'ordine, \"01. VENDITE\" = vendite).",
-            "Premi \"Leggi le cartelle scelte\": la pagina mostra l'avanzamento. Puoi continuare a lavorare.",
+            "Si trova in Fatture emesse, riquadro \"Leggi da OneDrive\". Nel menu a tendina scegli \"Tutte le cartelle\" oppure una sola: il programma capisce dal nome cosa contengono (es. \"ANDA FATTURE\" = fatture ricevute da ANDA, \"MID OCEAN ORDINI\" = conferme d'ordine, \"01. VENDITE\" = vendite).",
+            "Premi \"Leggi\": la pagina mostra l'avanzamento. Puoi continuare a lavorare.",
             "Alla fine apri \"Da controllare\": lì trovi i documenti a cui mancava qualche dato. Conferma o correggi.",
             "Dopo la prima lettura il gestionale ricontrolla da solo le stesse cartelle (di base ogni 60 minuti) e legge solo i file nuovi.",
         ],
         "consigli": [
             "I fornitori che non esistono vengono creati con il nome della cartella; la partita IVA viene presa dal primo documento. Puoi completarli in Archivi → Fornitori.",
-            "Le cartelle \"+TIMBRO\" sono copie delle stesse fatture: lasciale senza spunta per non avere doppioni.",
+            "Le cartelle \"+TIMBRO\" sono copie delle stesse fatture: non si leggono mai (anche con \"Tutte le cartelle\").",
             "I file non vengono copiati: fatture e ordini restano collegati al PDF su OneDrive. Se spostate o rinominate un file, il collegamento si perde.",
-            "Ogni quanti minuti ricontrollare si imposta nel file .env con ONEDRIVE_AUTO_MINUTI (0 = mai).",
+            "Ogni quanto ricontrollare si sceglie accanto a \"Aggiorna da solo ogni\". Leggere una sola cartella non cambia quelle dell'aggiornamento automatico.",
         ],
     },
     "onedrive": {
@@ -125,13 +125,13 @@ PAGINE = {
         "serve": "Analizza ricavi, costi e margine per prodotto, categoria, commessa, cliente o fornitore, in qualunque periodo.",
         "passi": [
             "In \"Cosa vuoi vedere\" scegli un giorno, una settimana (indica un giorno qualsiasi di quella settimana), un mese, un anno oppure \"Dal… al…\", poi \"Calcola\".",
-            "\"Dettaglio\" divide il periodo scelto in giorni, settimane o mesi (es. un mese giorno per giorno).",
+            "\"Una riga per\" sceglie cosa c'è in ogni riga (prodotto, cliente…). \"Dividi il periodo per\" divide il periodo scelto in giorni, settimane o mesi (es. un mese giorno per giorno).",
             "Puoi limitare a un prodotto, una categoria (Abbigliamento, Calendari, Gadget, Shopper) o un cliente.",
             "\"Esporta per Excel\" scarica la tabella.",
         ],
         "consigli": [
             "Avviamenti, stampa e trasporti vengono distribuiti sugli articoli della stessa commessa.",
-            "\"Costi considerati: solo costi delle commesse vendute\" (come nel cruscotto) è il margine sulle vendite: conta solo gli acquisti collegati a una commessa già fatturata al cliente.",
+            "\"Quali costi contare: solo delle commesse già vendute\" (come nel cruscotto) è il margine sulle vendite: conta solo gli acquisti collegati a una commessa già fatturata al cliente.",
             "Con \"Tutti\" vedi anche gli acquisti non ancora venduti (magazzino, commesse in corso): il margine può risultare negativo finché non arrivano le fatture di vendita.",
             "Senza fatture emesse (ricavi) il margine non si può calcolare: caricate le fatture di vendita, meglio in XML.",
             "Tutti i calcoli usano l'IMPONIBILE (senza IVA), sia per i ricavi sia per i costi.",

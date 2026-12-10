@@ -162,3 +162,11 @@ LAVORI = {
     "rilettura": Lavoro("rilettura", "Rilettura dei documenti da controllare", _rilettura_prepara, _rilettura_uno,
                         _rilettura_fine),
 }
+
+
+def _aggiungi_vendite():
+    from .vendite_automatiche import LAVORO
+    LAVORI[LAVORO.chiave] = LAVORO      # "Aggiorna dal sito" in Fatture emesse: stessi comandi (Stoppa, Ferma…)
+
+
+_aggiungi_vendite()

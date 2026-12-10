@@ -41,6 +41,12 @@ def qs(context, **kwargs):
     return params.urlencode()
 
 
+@register.simple_tag(takes_context=True)
+def campi_qs(context, *togli):
+    """I parametri della pagina corrente (tranne quelli indicati) come coppie, per i campi nascosti di un modulo."""
+    return [(k, v) for k, valori in context["request"].GET.lists() if k not in togli for v in valori]
+
+
 @register.filter
 def url_sito(codice):
     """Indirizzo del prodotto sul sito StampaSi a partire dal solo codice (per gli elenchi raggruppati)."""

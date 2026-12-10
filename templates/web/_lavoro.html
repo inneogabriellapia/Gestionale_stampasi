@@ -1,4 +1,4 @@
-{% load gest %}{% if l.stato != "fermo" %}
+{% load gest %}{% if l.attivo or l.in_pausa %}
 <section class="card" style="margin-bottom:16px" {% if l.attivo %}data-ricarica="3"{% endif %}><div class="card-b">
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <div class="grow"><b>{{ l.titolo }}</b> · <span class="muted">{% if l.attivo %}in corso{% elif l.in_pausa %}in pausa{% elif l.stato == "fermato" %}fermato{% elif l.stato == "errore" %}errore{% else %}finito{% endif %}</span>

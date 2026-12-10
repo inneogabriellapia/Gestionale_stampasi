@@ -442,13 +442,13 @@ def conferma_documento(request, pk):
 def fatture(request):
     if request.method == "POST" and request.POST.get("azione") == "segna_saldate":
         return _segna_saldate(request)
-    if request.method == "POST" and request.POST.get("azione") in ("vendite_salva", "vendite_prova"):
+    if request.method == "POST" and request.POST.get("azione") in ("vendite_salva", "vendite_prova", "vendite_auto"):
         return _vendite_impostazioni(request)
     if request.method == "POST" and request.POST.get("azione") == "vendite_sito":
         from . import vendite_automatiche
         if vendite_automatiche.aggiorna_in_background(request.user.get_username()):
             registra(request, "aggiorna vendite sito", "")
-            messages.success(request, "Lettura delle vendite dal sito avviata: tra qualche minuto ricarica la pagina.")
+            messages.success(request, "Lettura delle vendite dal sito avviata: la percentuale si aggiorna qui sotto.")
         else:
             messages.info(request, "La lettura delle vendite dal sito è già in corso.")
         return redirect(f"{reverse('web:fatture')}?direzione=attiva")
@@ -476,11 +476,13 @@ def fatture(request):
     pagina = Paginator(qs, 50).get_page(request.GET.get("pagina"))
     from . import vendite_automatiche
     from .models import Impostazione
-    return render(request, "web/fatture.html", {"pagina": pagina, "totali": totali, "filtri": request.GET,
+    onedrive = _contesto_onedrive(request) if direzione == "attiva" and request.user.is_staff else {}
+    return render(request, "web/fatture.html", {**onedrive, "pagina": pagina, "totali": totali, "filtri": request.GET,
                                                 "oggi_data": date.today(),
                                                 "vendite_sito": vendite_automatiche.configurato(),
                                                 "vendite_sito_esito": Impostazione.leggi("vendite_sito_esito"),
                                                 "vendite_sito_in_corso": vendite_automatiche.in_corso(),
+                                                "lavoro_vendite": vendite_automatiche.LAVORO,
                                                 "vendite_sito_ore": vendite_automatiche.ore(),
                                                 "vendite_url": vendite_automatiche.url(),
                                                 "vendite_utente": vendite_automatiche.utente(),
@@ -493,6 +495,15 @@ def _vendite_impostazioni(request):
     from .models import Impostazione
     _solo_responsabili(request)
     torna = redirect(f"{reverse('web:fatture')}?direzione=attiva")
+    if request.POST.get("azione") == "vendite_auto":
+        # casella "Aggiorna da solo ogni ora": accesa = ogni ora (o il numero di ore già scelto), spenta = solo a mano
+        acceso = bool(request.POST.get("acceso"))
+        ore = (va.ore() or 1) if acceso else 0
+        Impostazione.scrivi("vendite_ore", f"{ore:g}")
+        registra(request, "impostazioni vendite sito", f"automatico {'ogni %g ore' % ore if acceso else 'spento'}")
+        messages.success(request, "Aggiornamento automatico dal sito acceso." if acceso else
+                         "Aggiornamento automatico dal sito spento: usa \"Aggiorna dal sito\".")
+        return torna
     if request.POST.get("azione") == "vendite_salva":
         indirizzo_web = request.POST.get("url", "").strip()
         if indirizzo_web and not indirizzo_web.lower().startswith(("https://", "http://")):
@@ -1069,14 +1080,14 @@ def onedrive(request):
 @login_required
 def importa_onedrive(request):
     """Lettura delle cartelle OneDrive: registra fatture, ordini e fornitori."""
-    from .archivio_locale import radice
-    from .importa_onedrive import (avvia, cartelle_principali, ferma, impostazioni_automatico, in_corso,
-                                   prossimo_aggiornamento)
-    from .models import FileOneDrive, ImportazioneOneDrive
+    from .importa_onedrive import avvia, cartelle_principali, ferma
+    from .models import ImportazioneOneDrive
 
     _solo_responsabili(request)
     if request.method == "POST" and request.POST.get("azione", "").startswith("pc_"):
         return _copia_pc_azioni(request)
+    if request.method != "POST":
+        return _torna_onedrive()           # "Leggi da OneDrive" adesso è dentro Fatture emesse
     cartelle = cartelle_principali()
     if request.method == "POST":
         azione = request.POST.get("azione")
@@ -1091,7 +1102,7 @@ def importa_onedrive(request):
                     f": l'ultima è già {ultima.get_stato_display().lower()} ({ultima.file_letti} file nuovi letti, "
                     f"{ultima.gia_letti} già letti su {ultima.file_totali}). Quando tutti i file sono già stati letti "
                     "la lettura dura pochi secondi." if ultima else "."))
-                return redirect("web:importa_onedrive")
+                return _torna_onedrive()
             import threading as _th
             import time as _t
             fine = _t.monotonic() + 5          # si aspetta che la lettura si sia davvero messa in pausa
@@ -1125,7 +1136,7 @@ def importa_onedrive(request):
             messages.success(request, "Impostazione salvata.")
         elif azione == "togli":
             from .importa_onedrive import cancella_registrati
-            scelte = request.POST.getlist("cartella")
+            scelte = _cartelle_scelte(request, cartelle)
             if request.POST.get("conferma_da_zero") != "CANCELLA" or not scelte:
                 messages.warning(request, "Scegli le cartelle e scrivi CANCELLA nella casella di conferma.")
             else:
@@ -1138,7 +1149,7 @@ def importa_onedrive(request):
                 messages.success(request, f"Tolto dal gestionale quanto letto da {len(scelte)} cartelle ({n} fatture).")
         elif azione == "avvia":
             try:
-                scelte = request.POST.getlist("cartella")
+                scelte = _cartelle_scelte(request, cartelle)
                 da_zero = request.POST.get("da_zero") == "1" and request.POST.get("conferma_da_zero") == "CANCELLA"
                 if request.POST.get("da_zero") == "1" and not da_zero:
                     raise RuntimeError("Per rileggere da zero scrivi CANCELLA nella casella di conferma.")
@@ -1149,17 +1160,35 @@ def importa_onedrive(request):
                 messages.success(request, "Lettura avviata: puoi continuare a lavorare, l'avanzamento si aggiorna da solo.")
             except RuntimeError as exc:
                 messages.warning(request, str(exc))
-        return redirect("web:importa_onedrive")
-    # le spunte mostrano le cartelle della lettura in corso o dell'ultima fatta a mano (quelle che verranno rilette)
-    ultima = ImportazioneOneDrive.objects.filter(automatica=False).exclude(cartelle=[]).first()
-    scelte = set(ultima.cartelle) if ultima else {c["nome"] for c in cartelle if c["predefinita"]}
-    for c in cartelle:
-        c["scelta"] = c["nome"] in scelte
-    corrente = in_corso()
-    from .importa_onedrive import da_riprendere
-    return render(request, "web/importa_onedrive.html", {
+        return _torna_onedrive()
+
+
+TUTTE_LE_CARTELLE = "__tutte__"
+
+
+def _torna_onedrive():
+    return redirect(f"{reverse('web:fatture')}?direzione=attiva&onedrive=1#onedrive")
+
+
+def _cartelle_scelte(request, cartelle):
+    """Il menu a tendina: "Tutte le cartelle" (tutte quelle leggibili, mai le +TIMBRO) oppure una sola."""
+    scelte = request.POST.getlist("cartella")
+    if TUTTE_LE_CARTELLE in scelte:
+        return [c["nome"] for c in cartelle if c["tipo"] != "timbrate"]
+    return scelte
+
+
+def _contesto_onedrive(request):
+    """I dati del riquadro "Leggi da OneDrive" in Fatture emesse."""
+    from .archivio_locale import radice
+    from .importa_onedrive import (cartelle_principali, da_riprendere, impostazioni_automatico, in_corso,
+                                   prossimo_aggiornamento)
+    from .models import FileOneDrive, ImportazioneOneDrive
+
+    return {
+        "tutte_le_cartelle": TUTTE_LE_CARTELLE,
         "da_riprendere": da_riprendere(),
-        "radice": radice(), "cartelle": cartelle, "corrente": corrente,
+        "radice": radice(), "cartelle": cartelle_principali(), "corrente": in_corso(),
         "ultima": ImportazioneOneDrive.objects.exclude(stato__in=["in_corso", "richiesta_stop"]).first(),
         "storico": ImportazioneOneDrive.objects.all()[:8], "n_file": FileOneDrive.objects.count(),
         "auto_acceso": impostazioni_automatico()[0], "auto_minuti": impostazioni_automatico()[1],
@@ -1167,7 +1196,7 @@ def importa_onedrive(request):
         "ultima_auto": ImportazioneOneDrive.objects.filter(automatica=True).first(),
         "scelte_minuti": [(30, "30 minuti"), (60, "ora"), (120, "2 ore"), (240, "4 ore"), (480, "8 ore")],
         "chiave_pc_nuova": request.session.pop("chiave_pc_nuova", None),
-        **_contesto_copia_pc()})
+        **_contesto_copia_pc()}
 
 
 @login_required
@@ -1210,7 +1239,7 @@ def _copia_pc_azioni(request):
         pc = get_object_or_404(PCCopia, pk=request.POST.get("pc"), attivo=False)
         registra(request, "copia dai PC: eliminato", pc.nome)
         pc.delete()
-    return redirect("web:importa_onedrive")
+    return _torna_onedrive()
 
 
 def _modo_archivio():

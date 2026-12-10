@@ -128,13 +128,15 @@ def _pulisci_piva(piva, nazione):
 class Importatore:
     """Importa uno o più file del sito; anni = insieme di anni da tenere (vuoto = tutti)."""
 
-    def __init__(self, anni=None, avanzamento=None):
+    def __init__(self, anni=None, avanzamento=None, controllo=None):
+        """controllo(documenti_letti): chiamato a ogni documento letto (percentuale; può interrompere)."""
         from prodotti.models import Prodotto
         from anagrafiche.models import Cliente
         from ordini.models import OrdineCliente
 
         self.anni = set(anni or [])
         self.avanzamento = avanzamento
+        self.controllo = controllo
         self.conteggi = {"documenti_letti": 0, "fatture": 0, "note_credito": 0, "gia_presenti": 0, "altri_anni": 0,
                          "clienti_nuovi": 0, "prodotti_nuovi": 0, "commesse_nuove": 0, "imponibile": Decimal("0")}
         self.messaggi = []
@@ -215,6 +217,8 @@ class Importatore:
         blocco = []
         for doc in leggi(origine):
             self.conteggi["documenti_letti"] += 1
+            if self.controllo:
+                self.controllo(self.conteggi["documenti_letti"])
             if doc["data"] is None:
                 self.messaggi.append(f"Documento {doc['numero']} senza data: saltato")
                 self.conteggi["senza_data"] = self.conteggi.get("senza_data", 0) + 1

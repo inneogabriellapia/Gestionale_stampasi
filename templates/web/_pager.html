@@ -1,5 +1,8 @@
 {% load gest %}{% if pagina.has_other_pages %}<div class="pager">
   <span>{{ pagina.start_index }}–{{ pagina.end_index }} di {{ pagina.paginator.count }}</span>
-  <span>{% if pagina.has_previous %}<a class="btn btn-secondary btn-sm" href="?{% qs pagina=pagina.previous_page_number %}">Precedenti</a>{% endif %}
+  <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">{% if pagina.has_previous %}<a class="btn btn-secondary btn-sm" href="?{% qs pagina=pagina.previous_page_number %}">Precedenti</a>{% endif %}
+  <form method="get" style="display:inline-flex;align-items:center;gap:6px">{% campi_qs "pagina" as campi %}{% for k, v in campi %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    Pagina <input type="number" name="pagina" min="1" max="{{ pagina.paginator.num_pages }}" value="{{ pagina.number }}" aria-label="Vai alla pagina" style="width:72px"> di {{ pagina.paginator.num_pages }}
+    <button class="btn btn-secondary btn-sm">Vai</button></form>
   {% if pagina.has_next %}<a class="btn btn-secondary btn-sm" href="?{% qs pagina=pagina.next_page_number %}">Successive</a>{% endif %}</span>
 </div>{% endif %}

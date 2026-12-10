@@ -11,7 +11,7 @@
     <button type="button" class="btn btn-secondary" data-apri-carica="auto"><svg class="i"><use href="#i-upload"/></svg>Carica documenti</button></div>
 </div>
 {% include "web/_lavoro.html" with l=lavoro_rilettura %}
-{% if rilettura_stato and lavoro_rilettura.stato == "fermo" %}<div class="callout" style="margin-bottom:12px"><svg class="i"><use href="#i-sparkle"/></svg><span>Ultima rilettura: {{ rilettura_stato }}</span></div>{% endif %}
+{% if not lavoro_rilettura.attivo and not lavoro_rilettura.in_pausa %}{% if lavoro_rilettura.stato == "fermo" %}{% if rilettura_stato %}<div class="callout" style="margin-bottom:12px"><svg class="i"><use href="#i-sparkle"/></svg><span>Ultima rilettura: {{ rilettura_stato }}</span></div>{% endif %}{% else %}<div class="callout" style="margin-bottom:12px"><svg class="i"><use href="#i-sparkle"/></svg><span>Ultima rilettura: {{ lavoro_rilettura.messaggio }}</span></div>{% endif %}{% endif %}
 {% if motivi and stato == "aperto" %}<div class="callout" style="margin-bottom:12px;flex-wrap:wrap"><svg class="i"><use href="#i-alert"/></svg>
   <span><b>Perché sono ancora da controllare:</b> {% for m, n in motivi %}<span class="badge plain" style="margin:2px">{{ m }}: {{ n }}</span>{% endfor %}
   <br><span class="muted small">"Rileggi tutto" li sistema solo se i dati ci sono nel documento. Per quelli che restano: apri, completa a mano e premi "Controllato" (con "Controlla una alla volta" vai veloce).</span></span></div>{% endif %}

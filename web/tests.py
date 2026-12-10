@@ -907,8 +907,10 @@ class LetturaOneDriveTest(TestCase):
                 self.assertEqual((imp6.creati, imp6.gia_letti), (n_prima, 0))
                 self.assertEqual(Fattura.objects.filter(documento__startswith="od/ROSSI FATTURE/").count(), n_prima)
                 self.assertEqual(sorted(Fattura.objects.values_list("protocollo", flat=True)), [4, 5, 6, 7])
-                self.assertContains(self.client.get(reverse("web:importa_onedrive")), "ROSSI FATTURE +TIMBRO")
-                self.assertContains(self.client.get(reverse("web:cruscotto")), "Leggi da OneDrive")
+                r = self.client.get(reverse("web:importa_onedrive"), follow=True)     # ora è in Fatture emesse
+                self.assertContains(r, 'value="ROSSI FATTURE"')
+                self.assertNotContains(r, 'value="ROSSI FATTURE +TIMBRO"')           # le +TIMBRO non si scelgono
+                self.assertContains(self.client.get(reverse("web:fatture") + "?direzione=attiva"), "Leggi da OneDrive")
 
 
 XML_SITO = """<?xml version="1.0" encoding="UTF-8"?>
@@ -1149,26 +1151,31 @@ class RichiesteVarieTest(TestCase):
         self.assertEqual(impostazioni_automatico(), (True, 60))
 
 
-class SpunteOneDriveTest(TestCase):
-    def test_spunte_della_lettura_in_corso(self):
+class MenuCartelleOneDriveTest(TestCase):
+    def test_tutte_le_cartelle_o_una_sola(self):
         import tempfile
         from pathlib import Path
+        from unittest import mock
         from django.test import override_settings
+        from web.importa_onedrive import cartelle_salvate
         from web.models import ImportazioneOneDrive
         User.objects.create_superuser("capo", "c@x.it", "pw-lunga-123")
         self.client.login(username="capo", password="pw-lunga-123")
         with tempfile.TemporaryDirectory() as d:
             base = Path(d)
-            for n in ("00. CODEX CHECK FATTURE E MARGINI", "01. VENDITE", "ANDA FATTURE"):
+            for n in ("ANDA FATTURE", "ANDA FATTURE +TIMBRO", "MID OCEAN ORDINI"):
                 (base / n).mkdir()
-            ImportazioneOneDrive.objects.create(cartelle=["00. CODEX CHECK FATTURE E MARGINI", "01. VENDITE",
-                                                          "ANDA FATTURE"], stato="fermata")
-            ImportazioneOneDrive.objects.create(cartelle=["ANDA FATTURE"], stato="in_corso")
             with override_settings(ONEDRIVE_DIR=str(base), ARCHIVIO_ONEDRIVE="locale"):
-                html = self.client.get(reverse("web:importa_onedrive")).content.decode()
-        import re
-        spuntate = re.findall(r'name="cartella" value="([^"]+)" checked', html)
-        self.assertEqual(spuntate, ["ANDA FATTURE"])
+                html = self.client.get(reverse("web:fatture") + "?direzione=attiva").content.decode()
+                self.assertIn("Tutte le cartelle", html)
+                self.assertIn('value="MID OCEAN ORDINI"', html)
+                with mock.patch("web.importa_onedrive.avvia") as avvia:
+                    self.client.post(reverse("web:importa_onedrive"), {"azione": "avvia", "cartella": "__tutte__"})
+                self.assertEqual(avvia.call_args[0][0], ["ANDA FATTURE", "MID OCEAN ORDINI"])
+                # leggere una sola cartella non restringe l'aggiornamento automatico
+                ImportazioneOneDrive.objects.create(cartelle=["ANDA FATTURE", "MID OCEAN ORDINI"], stato="completata")
+                ImportazioneOneDrive.objects.create(cartelle=["ANDA FATTURE"], stato="completata")
+                self.assertEqual(sorted(cartelle_salvate()), ["ANDA FATTURE", "MID OCEAN ORDINI"])
 
 
 class AutomaticoOneDriveTest(TestCase):
@@ -1635,11 +1642,11 @@ class CopiaDaiPCTest(TestCase):
     def test_pagine_impostazioni(self):
         u = User.objects.create_superuser("od", "o@d.it", "x")
         self.client.force_login(u)
-        r = self.client.get(reverse("web:importa_onedrive"))
+        r = self.client.get(reverse("web:importa_onedrive"), follow=True)
         self.assertContains(r, "Copia dai PC dell'ufficio")
         r = self.client.post(reverse("web:importa_onedrive"), {"azione": "pc_aggiungi", "nome": "PC reception"}, follow=True)
         self.assertContains(r, "SPC-")                                    # la chiave si vede una volta
-        self.assertNotContains(self.client.get(reverse("web:importa_onedrive")), "SPC-")
+        self.assertNotContains(self.client.get(reverse("web:importa_onedrive"), follow=True), "SPC-")
         r = self.client.get(reverse("web:copia_pc_programma"))
         self.assertIn(b"#==PS1==", r.content)
         self.assertIn(b"\r\n", r.content)
@@ -1666,3 +1673,53 @@ class MenuEVenditeOrarieTest(TestCase):
         self.assertTrue(va.configurato())
         self.assertEqual(va.ore(), 1)
         self.assertIn("year=", va.indirizzo())
+
+
+class RiquadriPercentualeTest(TestCase):
+    def test_riquadro_solo_durante_il_lavoro_e_vai_a_pagina(self):
+        from django.template.loader import render_to_string
+        from web.lavori import Lavoro
+        from web.vendite_automatiche import LavoroVendite
+        l = Lavoro("prova", "Prova", lambda: (None, []), lambda c, x: None)
+        for stato, visibile in (("in_corso", True), ("in_pausa", True), ("finito", False), ("fermato", False),
+                                ("errore", False), ("fermo", False)):
+            l.stato = stato
+            self.assertEqual("Prova" in render_to_string("web/_lavoro.html", {"l": l}), visibile, stato)
+        v = LavoroVendite()
+        v.stato, v.totale, v.fatti = "in_corso", 200, 50
+        self.assertEqual(v.percentuale, 25)
+        self.assertIn("Aggiornamento dal sito", render_to_string("web/_lavoro.html", {"l": v}))
+        from web.lavori import LAVORI
+        self.assertIn("vendite_sito", LAVORI)
+
+    def test_stoppa_e_ferma_le_vendite(self):
+        from web.importa_vendite import Interrotta
+        from web.vendite_automatiche import LavoroVendite
+        v = LavoroVendite()
+        v.stato, v.totale = "in_corso", 10
+        v.controlla(3)
+        self.assertEqual(v.messaggio, "3 di 10 fatture lette dal sito")
+        v._stop.set()
+        with self.assertRaises(Interrotta):
+            v.controlla(4)
+        self.assertTrue(v.ferma())
+        self.assertEqual(v.stato, "fermato")
+
+    def test_casella_aggiorna_ogni_ora_e_pagina(self):
+        from web import vendite_automatiche as va
+        u = User.objects.create_superuser("cv", "c@v.it", "x")
+        self.client.force_login(u)
+        self.client.post(reverse("web:fatture"), {"azione": "vendite_auto"})
+        self.assertEqual(va.ore(), 0)
+        self.client.post(reverse("web:fatture"), {"azione": "vendite_auto", "acceso": "1"})
+        self.assertEqual(va.ore(), 1)
+        r = self.client.get(reverse("web:fatture") + "?direzione=attiva")
+        self.assertContains(r, "Aggiorna da solo ogni ora")
+        from django.core.paginator import Paginator
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        req = RequestFactory().get("/x/?q=abc&pagina=2")
+        html = render_to_string("web/_pager.html", {"pagina": Paginator(range(200), 50).get_page(2), "request": req})
+        self.assertIn('name="q" value="abc"', html)
+        self.assertIn('name="pagina"', html)
+        self.assertIn("di 4", html)

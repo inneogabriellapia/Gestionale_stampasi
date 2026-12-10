@@ -16,14 +16,20 @@
     <label class="field" data-se-vista="mese anno"><span class="lbl">Anno</span>{{ form.anno }}</label>
     <label class="field" data-se-vista="intervallo"><span class="lbl">Dal</span>{{ form.data_da }}</label>
     <label class="field" data-se-vista="intervallo"><span class="lbl">Al</span>{{ form.data_a }}</label>
-    <label class="field"><span class="lbl">Raggruppa per</span>{{ form.gruppo }}</label>
-    <label class="field"><span class="lbl">Dettaglio</span>{{ form.granularita }}</label>
+    <label class="field" title="Cosa c'è in ogni riga della tabella: un prodotto, una categoria, una commessa, un cliente o un fornitore"><span class="lbl">Una riga per</span>{{ form.gruppo }}</label>
+    <label class="field" title="Divide il periodo in giorni, settimane, mesi o anni per vedere l'andamento. Nessuna = un solo totale"><span class="lbl">Dividi il periodo per</span>{{ form.granularita }}</label>
     <label class="field"><span class="lbl">Prodotto</span>{{ form.prodotto }}</label>
     <label class="field"><span class="lbl">Categoria</span>{{ form.categoria }}</label>
     <label class="field"><span class="lbl">Cliente</span>{{ form.cliente }}</label>
-    <label class="field"><span class="lbl">Costi considerati</span>{{ form.criterio }}</label>
+    <label class="field" title="Quali costi dei fornitori togliere dai ricavi"><span class="lbl">Quali costi contare</span>{{ form.criterio }}</label>
     <button class="btn btn-primary"><svg class="i"><use href="#i-chart"/></svg>Calcola</button>
   </form>
+  <div class="card-b muted small" style="padding-top:0">
+    <b>Una riga per</b>: cosa c'è in ogni riga della tabella (es. "Cliente" = il margine di ogni cliente).
+    · <b>Dividi il periodo per</b>: spezza il periodo in giorni, settimane o mesi per vedere l'andamento; "Nessuna" = un solo totale.
+    · <b>Quali costi contare</b>: "Solo delle commesse già vendute" toglie dai ricavi solo i costi dei lavori già fatturati al cliente (il margine più realistico);
+    "Tutti" conta ogni costo dei fornitori, alla data della vendita oppure alla data della fattura del fornitore.
+  </div>
 </section>
 
 {% if form.non_field_errors %}<div class="callout warn" style="margin-top:16px"><svg class="i"><use href="#i-alert"/></svg>{{ form.non_field_errors|join:" " }}</div>{% endif %}
