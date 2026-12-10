@@ -35,6 +35,10 @@ if __name__ == "__main__":
 
     if ricalcola_se_regole_nuove():
         print("  Matching: regole aggiornate, ricalcolo di tutti i codici in corso (qualche minuto)")
+    from web.vendite_automatiche import avvia_automatico as vendite_automatiche
+
+    if vendite_automatiche():
+        print("  Vendite del sito: lette in automatico dall'area admin")
     from web.importa_vendite import chiudi_interrotte
 
     chiudi_interrotte()

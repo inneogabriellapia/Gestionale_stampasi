@@ -13,6 +13,30 @@
   </div>
 </div>
 
+{% if filtri.direzione == "attiva" and request.user.is_staff %}
+<details class="card" style="margin-bottom:16px" {% if not vendite_sito %}open{% endif %}>
+  <summary class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <span class="ico"><svg class="i"><use href="#i-store"/></svg></span>
+    <span class="grow"><b>Vendite del sito</b> · {% if vendite_sito %}lette in automatico dall'area admin {% if vendite_sito_ore == 1 %}ogni ora{% elif vendite_sito_ore %}ogni {{ vendite_sito_ore|floatformat:"-1" }} ore{% else %}solo a mano{% endif %}{% else %}non collegate: inserisci l'indirizzo dell'esportazione{% endif %}
+      <div class="muted small">{% if vendite_sito_in_corso %}Lettura in corso…{% elif vendite_sito_esito %}Ultima lettura: {{ vendite_sito_esito }}{% endif %} · clicca qui per le impostazioni</div></span>
+    {% if vendite_sito %}<form method="post">{% csrf_token %}<input type="hidden" name="azione" value="vendite_sito">
+      <button class="btn btn-secondary" {% if vendite_sito_in_corso %}disabled{% endif %}><svg class="i"><use href="#i-sparkle"/></svg>Aggiorna dal sito</button></form>{% endif %}
+  </summary>
+  <form method="post" class="card-b form-grid" style="border-top:1px solid var(--border)">{% csrf_token %}
+    <label class="field span-full"><span class="lbl">Indirizzo dell'esportazione (area admin del sito)</span>
+      <input name="url" value="{{ vendite_url }}" placeholder="https://admin.stampasi.it/out.php?action=invoices&amp;number=1&amp;operand=from&amp;year=2026" autocomplete="off">
+      <span class="help muted small">Anno e numero si aggiornano da soli: ogni volta si leggono le fatture dell'anno in corso dall'ultima già importata.</span></label>
+    <label class="field"><span class="lbl">Ogni quante ore</span><input name="ore" value="{{ vendite_sito_ore|floatformat:'-1' }}" inputmode="decimal"><span class="help muted small">0 = solo con il pulsante</span></label>
+    <label class="field"><span class="lbl">Utente (solo se il sito lo chiede)</span><input name="utente" value="{{ vendite_utente }}" autocomplete="off"></label>
+    <label class="field"><span class="lbl">Password (solo se il sito la chiede)</span><input type="password" name="password" autocomplete="new-password" placeholder="{% if vendite_ha_password %}salvata: lascia vuoto per non cambiarla{% endif %}">
+      {% if vendite_ha_password %}<label class="check small"><input type="checkbox" name="togli_password" value="1"> togli la password salvata</label>{% endif %}</label>
+    <div class="actions span-full">
+      <button class="btn btn-primary" name="azione" value="vendite_salva"><svg class="i"><use href="#i-check"/></svg>Salva</button>
+      <button class="btn btn-secondary" name="azione" value="vendite_prova">Prova il collegamento</button>
+    </div>
+  </form>
+</details>
+{% endif %}
 {% if request.user.is_staff and filtri.direzione %}
 <details class="card" style="margin-bottom:16px"><summary class="card-b"><b>Segna come saldate</b> le fatture già pagate (utile per lo storico importato)</summary>
   <form method="post" class="card-b actions">{% csrf_token %}

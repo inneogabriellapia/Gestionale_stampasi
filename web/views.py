@@ -442,6 +442,16 @@ def conferma_documento(request, pk):
 def fatture(request):
     if request.method == "POST" and request.POST.get("azione") == "segna_saldate":
         return _segna_saldate(request)
+    if request.method == "POST" and request.POST.get("azione") in ("vendite_salva", "vendite_prova"):
+        return _vendite_impostazioni(request)
+    if request.method == "POST" and request.POST.get("azione") == "vendite_sito":
+        from . import vendite_automatiche
+        if vendite_automatiche.aggiorna_in_background(request.user.get_username()):
+            registra(request, "aggiorna vendite sito", "")
+            messages.success(request, "Lettura delle vendite dal sito avviata: tra qualche minuto ricarica la pagina.")
+        else:
+            messages.info(request, "La lettura delle vendite dal sito è già in corso.")
+        return redirect(f"{reverse('web:fatture')}?direzione=attiva")
     qs = Fattura.objects.select_related("cliente", "fornitore", "commessa")
     direzione = request.GET.get("direzione", "")
     if direzione:
@@ -464,8 +474,53 @@ def fatture(request):
         qs = qs.filter(data__lte=request.GET["a"])
     totali = qs.aggregate(imponibile=Sum("imponibile"), totale=Sum("totale"), integrazione=Sum("iva_integrazione"))
     pagina = Paginator(qs, 50).get_page(request.GET.get("pagina"))
+    from . import vendite_automatiche
+    from .models import Impostazione
     return render(request, "web/fatture.html", {"pagina": pagina, "totali": totali, "filtri": request.GET,
-                                                "oggi_data": date.today()})
+                                                "oggi_data": date.today(),
+                                                "vendite_sito": vendite_automatiche.configurato(),
+                                                "vendite_sito_esito": Impostazione.leggi("vendite_sito_esito"),
+                                                "vendite_sito_in_corso": vendite_automatiche.in_corso(),
+                                                "vendite_sito_ore": vendite_automatiche.ore(),
+                                                "vendite_url": vendite_automatiche.url(),
+                                                "vendite_utente": vendite_automatiche.utente(),
+                                                "vendite_ha_password": bool(vendite_automatiche.password())})
+
+
+def _vendite_impostazioni(request):
+    """Indirizzo dell'esportazione del sito, ogni quante ore e (se serve) utente e password: dalla pagina."""
+    from . import vendite_automatiche as va
+    from .models import Impostazione
+    _solo_responsabili(request)
+    torna = redirect(f"{reverse('web:fatture')}?direzione=attiva")
+    if request.POST.get("azione") == "vendite_salva":
+        indirizzo_web = request.POST.get("url", "").strip()
+        if indirizzo_web and not indirizzo_web.lower().startswith(("https://", "http://")):
+            messages.error(request, "L'indirizzo deve iniziare con https://")
+            return torna
+        Impostazione.scrivi("vendite_url", indirizzo_web)
+        ore = request.POST.get("ore", "6").replace(",", ".")
+        Impostazione.scrivi("vendite_ore", ore if re.fullmatch(r"\d+(\.\d+)?", ore) else "6")
+        Impostazione.scrivi("vendite_utente", request.POST.get("utente", "").strip())
+        if request.POST.get("password"):                 # vuoto = lascia quella salvata
+            Impostazione.scrivi("vendite_password", request.POST["password"])
+        if request.POST.get("togli_password"):
+            Impostazione.scrivi("vendite_password", "")
+        registra(request, "impostazioni vendite sito", indirizzo_web[:200])
+        messages.success(request, "Impostazioni delle vendite del sito salvate." if indirizzo_web else
+                         "Lettura automatica delle vendite del sito spenta.")
+        return torna
+    if not va.configurato():
+        messages.error(request, "Inserisci prima l'indirizzo dell'esportazione e salva.")
+        return torna
+    try:
+        dati = va.scarica(va.indirizzo())
+        n = dati.count(b"<invoice>")
+        messages.success(request, f"Collegamento riuscito: il sito risponde con {n} fatture "
+                                  f"({len(dati) // 1024} KB). Premi \"Aggiorna dal sito\" per importarle.")
+    except RuntimeError as exc:
+        messages.error(request, f"Collegamento non riuscito: {exc}")
+    return torna
 
 
 def _segna_saldate(request):
@@ -1020,6 +1075,8 @@ def importa_onedrive(request):
     from .models import FileOneDrive, ImportazioneOneDrive
 
     _solo_responsabili(request)
+    if request.method == "POST" and request.POST.get("azione", "").startswith("pc_"):
+        return _copia_pc_azioni(request)
     cartelle = cartelle_principali()
     if request.method == "POST":
         azione = request.POST.get("azione")
@@ -1108,7 +1165,52 @@ def importa_onedrive(request):
         "auto_acceso": impostazioni_automatico()[0], "auto_minuti": impostazioni_automatico()[1],
         "prossimo": prossimo_aggiornamento(),
         "ultima_auto": ImportazioneOneDrive.objects.filter(automatica=True).first(),
-        "scelte_minuti": [(30, "30 minuti"), (60, "ora"), (120, "2 ore"), (240, "4 ore"), (480, "8 ore")]})
+        "scelte_minuti": [(30, "30 minuti"), (60, "ora"), (120, "2 ore"), (240, "4 ore"), (480, "8 ore")],
+        "chiave_pc_nuova": request.session.pop("chiave_pc_nuova", None),
+        **_contesto_copia_pc()})
+
+
+@login_required
+def programma_copia_pc(request):
+    _solo_responsabili(request)
+    from .copia_pc import programma
+    return programma(request)
+
+
+def _contesto_copia_pc():
+    from datetime import timedelta as _td
+
+    from django.utils import timezone as _tz
+
+    from .models import PCCopia
+    pcs = list(PCCopia.objects.all())
+    attivi = [p for p in pcs if p.attivo]
+    ultimo = max((p.ultimo_contatto for p in attivi if p.ultimo_contatto), default=None)
+    return {"pc_copia": pcs, "pc_ultimo": ultimo,
+            "pc_fermi": bool(attivi) and (ultimo is None or _tz.now() - ultimo > _td(hours=24))}
+
+
+def _copia_pc_azioni(request):
+    """Copia dai PC dell'ufficio: aggiungi un PC (genera la chiave), revoca, riattiva."""
+    from . import copia_pc
+    from .models import PCCopia
+    _solo_amministratori(request)
+    azione = request.POST["azione"]
+    if azione == "pc_aggiungi":
+        pc, chiave = copia_pc.nuova_chiave(request.POST.get("nome", ""))
+        registra(request, "copia dai PC: nuova chiave", pc.nome)
+        request.session["chiave_pc_nuova"] = [pc.nome, chiave]       # si mostra una volta sola
+    elif azione in ("pc_revoca", "pc_riattiva"):
+        pc = get_object_or_404(PCCopia, pk=request.POST.get("pc"))
+        pc.attivo = azione == "pc_riattiva"
+        pc.save(update_fields=["attivo"])
+        registra(request, f"copia dai PC: {'riattivato' if pc.attivo else 'revocato'}", pc.nome)
+        messages.info(request, f"{pc.nome}: {'chiave riattivata' if pc.attivo else 'chiave revocata, quel PC non può più mandare file'}.")
+    elif azione == "pc_elimina":
+        pc = get_object_or_404(PCCopia, pk=request.POST.get("pc"), attivo=False)
+        registra(request, "copia dai PC: eliminato", pc.nome)
+        pc.delete()
+    return redirect("web:importa_onedrive")
 
 
 def _modo_archivio():

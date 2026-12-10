@@ -39,11 +39,16 @@ def file_xml(cartella: Path):
     return sorted(set(trovati), key=lambda p: (e_nota_credito(p.name), p.name))
 
 
-def esegui(cartella: Path, anni, imp: ImportazioneVendite, cancella_cartella=False, matching_in_sottofondo=False):
+def esegui(cartella: Path, anni, imp: ImportazioneVendite, cancella_cartella=False, matching_in_sottofondo=False,
+           avviso_se_niente=True):
+    """avviso_se_niente=False (aggiornamento automatico): il messaggio in alto compare solo se arrivano fatture nuove."""
     from fatture.importers.sito import Importatore, anno_dal_nome, e_nota_credito
 
     from .models import Avviso
-    avviso = Avviso.objects.create(tipo="vendite_sito", link="", testo="Vendite del sito: importazione in corso…")
+    class _Nessuno:
+        pk = None
+    avviso = (Avviso.objects.create(tipo="vendite_sito", link="", testo="Vendite del sito: importazione in corso…")
+              if avviso_se_niente else _Nessuno())
     ultimo = [0.0]
 
     def avanzamento(c):
@@ -76,6 +81,8 @@ def esegui(cartella: Path, anni, imp: ImportazioneVendite, cancella_cartella=Fal
         imp.messaggi = "\n".join(imp_s.messaggi[-200:])
         c = imp_s.conteggi
         anni = ", ".join(str(a) for a in c.get("anni_letti", [])) or "nessuno"
+        if avviso.pk is None and (imp.fatture or imp.note_credito):
+            avviso = Avviso.objects.create(tipo="vendite_sito", link="", testo="")
         Avviso.objects.filter(pk=avviso.pk).update(link=reverse("web:margini"), testo=(
             f"Vendite del sito importate: {c['documenti_letti']} documenti nel file (anni: {anni}) · "
             f"{imp.fatture} fatture e {imp.note_credito} note di credito nuove · già presenti {imp.gia_presenti}"
@@ -96,6 +103,8 @@ def esegui(cartella: Path, anni, imp: ImportazioneVendite, cancella_cartella=Fal
         log.exception("Importazione vendite non riuscita")
         imp.stato = "errore"
         imp.messaggi = f"Interrotta da un errore ({type(exc).__name__}): {exc}\n" + imp.messaggi
+        if avviso.pk is None:
+            avviso = Avviso.objects.create(tipo="vendite_sito", link="", testo="")
         Avviso.objects.filter(pk=avviso.pk).update(testo=(
             f"Vendite del sito: importazione interrotta da un errore ({type(exc).__name__}: {exc}). "
             "Le fatture già lette restano; ricarica il file per completare.")[:1000])

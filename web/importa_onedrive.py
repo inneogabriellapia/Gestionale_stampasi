@@ -545,8 +545,11 @@ def impostazioni_automatico():
 
 def cartelle_salvate():
     """Le cartelle da rileggere: quelle dell'ultima lettura fatta a mano."""
+    principali = cartelle_principali()
+    nomi = {c["nome"] for c in principali}
     ultima = ImportazioneOneDrive.objects.filter(automatica=False).exclude(cartelle=[]).first()
-    return ultima.cartelle if ultima else [c["nome"] for c in cartelle_principali() if c["predefinita"]]
+    salvate = [c for c in (ultima.cartelle if ultima else []) if c in nomi]
+    return salvate or [c["nome"] for c in principali if c["predefinita"]]
 
 
 def prossimo_aggiornamento():

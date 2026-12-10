@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import crud, views
+from . import copia_pc, crud, views
 
 app_name = "web"
 
@@ -30,6 +30,12 @@ urlpatterns = [
     path("onedrive/", views.onedrive, name="onedrive"),
     path("archivio/", views.archivio, name="archivio"),
     path("archivio/leggi/", views.importa_onedrive, name="importa_onedrive"),
+    # copia dai PC dell'ufficio (chiamate dal programma attiva_copia_onedrive.cmd, con la chiave del PC)
+    path("copia-pc/stato/", copia_pc.stato, name="copia_pc_stato"),
+    path("copia-pc/elenco/", copia_pc.elenco, name="copia_pc_elenco"),
+    path("copia-pc/file/", copia_pc.ricevi, name="copia_pc_file"),
+    path("copia-pc/fine/", copia_pc.fine, name="copia_pc_fine"),
+    path("copia-pc/programma/", views.programma_copia_pc, name="copia_pc_programma"),
     path("archivio/file/", views.archivio_file, name="archivio_file"),
     path("utenti/", views.utenti, name="utenti"),
     path("utenti/nuovo/", views.utente, name="utente_nuovo"),

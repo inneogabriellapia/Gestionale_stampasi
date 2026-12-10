@@ -4,11 +4,50 @@
 {% block contenuto %}
 <div class="page-head">
   <div><h1>Leggi da OneDrive</h1>
-    <div class="sub">Il gestionale apre i PDF e gli XML delle cartelle scelte e registra da solo fatture, conferme d'ordine, commesse e fornitori, come se li aveste trascinati uno a uno. I file restano su OneDrive: non vengono copiati.</div></div>
+    <div class="sub">Il gestionale apre i PDF e gli XML delle cartelle scelte e registra da solo fatture, conferme d'ordine, commesse e fornitori, come se li aveste trascinati uno a uno. Sul server i file arrivano dai PC dell'ufficio (riquadro "Copia dai PC").</div></div>
   <div class="actions"><a class="btn btn-secondary" href="{% url 'web:archivio' %}"><svg class="i"><use href="#i-inbox"/></svg>Archivio OneDrive</a></div>
 </div>
 
-{% if not radice %}<div class="callout warn"><svg class="i"><use href="#i-alert"/></svg><span>Cartella OneDrive non trovata su questo PC.</span></div>{% else %}
+{% if request.user.is_superuser %}
+<details class="card" style="margin-bottom:16px" {% if not pc_copia or chiave_pc_nuova or pc_fermi %}open{% endif %}>
+  <summary class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <span class="ico"><svg class="i"><use href="#i-link"/></svg></span>
+    <span class="grow"><b>Copia dai PC dell'ufficio</b> ·
+      {% if pc_copia %}{{ pc_copia|length }} PC{% if pc_ultimo %} · ultima copia {{ pc_ultimo|date:"d/m H:i" }}{% endif %}{% else %}nessun PC collegato{% endif %}
+      <div class="muted small">I PC con OneDrive sincronizzato mandano qui ogni ora i file nuovi delle cartelle FATTURE e ORDINI (mai le +TIMBRO). Basta che uno sia acceso. · clicca qui per le impostazioni</div></span>
+  </summary>
+  <div class="card-b stack" style="border-top:1px solid var(--border)">
+    {% if pc_fermi %}<div class="callout warn"><svg class="i"><use href="#i-alert"/></svg><span>Nessun PC ha copiato file nelle ultime 24 ore: accendi un PC dell'ufficio con OneDrive (e fai l'accesso a Windows).</span></div>{% endif %}
+    {% if chiave_pc_nuova %}
+    <div class="callout"><svg class="i"><use href="#i-sparkle"/></svg>
+      <span>Chiave per <b>{{ chiave_pc_nuova.0 }}</b> (si vede solo adesso: incollala nel programma su quel PC)<br>
+        <b style="font-size:1.25em;letter-spacing:1px;user-select:all">{{ chiave_pc_nuova.1 }}</b></span></div>
+    {% endif %}
+    {% if pc_copia %}
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>PC</th><th>Ultimo contatto</th><th>File ricevuti</th><th>Ultimo giro</th><th></th></tr></thead>
+      <tbody>{% for p in pc_copia %}<tr>
+        <td><b>{{ p.nome }}</b>{% if not p.attivo %} <span class="muted small">(revocato)</span>{% endif %}</td>
+        <td>{% if p.ultimo_contatto %}{{ p.ultimo_contatto|date:"d/m/Y H:i" }}{% if p.ultimo_ip %} <span class="muted small">{{ p.ultimo_ip }}</span>{% endif %}{% else %}<span class="muted">mai</span>{% endif %}</td>
+        <td>{{ p.file_ricevuti }}</td>
+        <td class="muted small">{{ p.ultimo_esito|default:"—" }}</td>
+        <td><form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="pc" value="{{ p.pk }}">
+          {% if p.attivo %}<button class="btn btn-secondary btn-sm" name="azione" value="pc_revoca" data-conferma="Revocare la chiave di {{ p.nome }}?">Revoca</button>
+          {% else %}<button class="btn btn-secondary btn-sm" name="azione" value="pc_riattiva">Riattiva</button>
+          <button class="btn btn-danger btn-sm" name="azione" value="pc_elimina">Elimina</button>{% endif %}</form></td>
+      </tr>{% endfor %}</tbody></table></div>
+    {% endif %}
+    <form method="post" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">{% csrf_token %}
+      <label class="field" style="margin:0"><span class="lbl">Nome del PC da aggiungere</span><input name="nome" placeholder="es. PC Gabriella" maxlength="100" required></label>
+      <button class="btn btn-primary" name="azione" value="pc_aggiungi">Crea la chiave</button>
+      <a class="btn btn-secondary" href="{% url 'web:copia_pc_programma' %}">Scarica il programma per i PC</a>
+    </form>
+    <p class="muted small" style="margin:0">Su ogni PC: scarica il programma, aprilo con doppio clic e incolla la chiave creata qui. Da lì copia da solo ogni ora (anche a schermo bloccato) solo i file nuovi o cambiati. La chiave permette solo di mandare file in questa cartella: non legge dati e non cancella niente.</p>
+  </div>
+</details>
+{% endif %}
+
+{% if not radice %}<div class="callout warn"><svg class="i"><use href="#i-alert"/></svg><span>{% if pc_copia %}Non è ancora arrivato nessun file dai PC: controlla che il programma sia attivo su un PC acceso.{% else %}Cartella OneDrive non trovata su questo computer: aggiungi un PC dell'ufficio qui sopra ("Copia dai PC").{% endif %}</span></div>{% else %}
 
 <section class="card" style="margin-bottom:16px"><div class="card-b" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
   {% if not corrente %}<form method="post">{% csrf_token %}<button class="btn btn-primary" name="azione" value="aggiorna_ora"><svg class="i"><use href="#i-sparkle"/></svg>Aggiorna adesso</button></form>{% endif %}

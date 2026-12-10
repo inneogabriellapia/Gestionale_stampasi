@@ -32,6 +32,14 @@ def cartella_onedrive():
     for valore in (settings.ONEDRIVE_DIR, os.environ.get("OneDriveCommercial"), os.environ.get("OneDrive")):
         if valore and Path(valore).is_dir():
             return Path(valore)
+    # sul server (VM): la copia mandata dai PC dell'ufficio (Leggi da OneDrive → Copia dai PC)
+    from .copia_pc import cartella_copia
+    copia = cartella_copia()
+    try:
+        if copia.is_dir() and any(c.is_dir() for c in copia.iterdir()):
+            return copia
+    except OSError:
+        pass
     return None
 
 

@@ -43,7 +43,7 @@
         <svg class="i"><use href="#i-printer"/></svg><span class="sb-text">Stampa timbrate</span></a>
       {% if ha_archivio %}<a class="sb-link {% if sez == 'archivio' %}active{% endif %}" href="{% url 'web:archivio' %}" title="Archivio OneDrive">
         <svg class="i"><use href="#i-inbox"/></svg><span class="sb-text">Archivio OneDrive</span></a>{% endif %}
-      {% if ha_archivio and request.user.is_staff and modo_locale %}<a class="sb-link {% if sez == 'importa_onedrive' %}active{% endif %}" href="{% url 'web:importa_onedrive' %}" title="Leggi da OneDrive">
+      {% if leggi_onedrive %}<a class="sb-link {% if sez == 'importa_onedrive' %}active{% endif %}" href="{% url 'web:importa_onedrive' %}" title="Leggi da OneDrive">
         <svg class="i"><use href="#i-sparkle"/></svg><span class="sb-text">Leggi da OneDrive</span></a>{% endif %}
 
       <div class="sb-label">Analisi</div>

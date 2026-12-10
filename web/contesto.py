@@ -35,6 +35,9 @@ def globale(request):
         "aiuto": PAGINE.get(sezione),
         "ha_archivio": _ha_archivio(request),
         "modo_locale": _modo_locale(),
+        # "Leggi da OneDrive" sempre nel menu (anche prima del collegamento, che si fa da quella pagina)
+        "leggi_onedrive": request.user.is_authenticated and request.user.is_staff
+        and settings.ARCHIVIO_ONEDRIVE != "s3",
         "avvisi": _avvisi(),
         "versione": settings.VERSIONE_GESTIONALE,
         "onedrive_attivo": settings.ONEDRIVE_COPIA_S3,

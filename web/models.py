@@ -200,6 +200,27 @@ class ImportazioneVendite(models.Model):
         ordering = ["-avviata_il"]
 
 
+class PCCopia(models.Model):
+    """PC dell'ufficio che copia sul server i file nuovi della sua OneDrive (Leggi da OneDrive → Copia dai PC)."""
+
+    nome = models.CharField(max_length=100)
+    chiave_hash = models.CharField(max_length=64, unique=True)
+    creato_il = models.DateTimeField(auto_now_add=True)
+    ultimo_contatto = models.DateTimeField(null=True, blank=True)
+    ultimo_ip = models.CharField(max_length=45, blank=True)
+    file_ricevuti = models.PositiveIntegerField(default=0)
+    ultimo_esito = models.CharField(max_length=300, blank=True)
+    attivo = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "PC che copia OneDrive"
+        verbose_name_plural = "PC che copiano OneDrive"
+        ordering = ["nome"]
+
+    def __str__(self):
+        return self.nome
+
+
 class Impostazione(models.Model):
     """Impostazioni modificabili dalle pagine del gestionale (chiave → valore)."""
 

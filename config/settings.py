@@ -215,6 +215,16 @@ ONEDRIVE_AUTO_MINUTI = int(os.environ.get("ONEDRIVE_AUTO_MINUTI", "60"))
 # Predefinito: apre direttamente la prima pagina del sito che corrisponde al nome ("!ducky" di DuckDuckGo). Se il sito ha una sua ricerca, ad esempio
 # https://www.stampasi.it/cerca?q=penna, nel file .env: SITO_RICERCA_PRODOTTO={sito}/cerca?q={nome}
 SITO_URL = os.environ.get("SITO_URL", "https://www.stampasi.it").strip()
+# Vendite del sito lette in automatico dall'esportazione dell'area admin (fatture emesse).
+# Esempio: VENDITE_SITO_URL=https://admin.stampasi.it/out.php?action=invoices&number=11707&operand=from&year=2026
+# Anno e numero si aggiornano da soli: ogni volta si chiedono le fatture dell'anno in corso dall'ultima già importata.
+# Se l'esportazione chiede di entrare: VENDITE_SITO_UTENTE / VENDITE_SITO_PASSWORD (accesso HTTP) oppure
+# VENDITE_SITO_COOKIE (il cookie di accesso dell'area admin). Ogni quante ore: VENDITE_SITO_ORE (predefinito 1, 0 = solo a mano).
+VENDITE_SITO_URL = os.environ.get("VENDITE_SITO_URL", "https://admin.stampasi.it/out.php?action=invoices&number=1&operand=from&year=2026").strip()
+VENDITE_SITO_UTENTE = os.environ.get("VENDITE_SITO_UTENTE", "").strip()
+VENDITE_SITO_PASSWORD = os.environ.get("VENDITE_SITO_PASSWORD", "").strip()
+VENDITE_SITO_COOKIE = os.environ.get("VENDITE_SITO_COOKIE", "").strip()
+VENDITE_SITO_ORE = float(os.environ.get("VENDITE_SITO_ORE", "1") or 0)   # ogni ora, come OneDrive
 # {slug} = nome del prodotto come sul sito + codice, es. riviste-fto-chiuso-a5-16-facciate-carta-patinata-opaca-riv001
 SITO_RICERCA_PRODOTTO = os.environ.get("SITO_RICERCA_PRODOTTO", "{sito}/{slug}").strip()
 # Processori usati per leggere i PDF in parallelo durante la lettura OneDrive (0 = automatico)
@@ -311,7 +321,7 @@ LOGGING = {
     },
 }
 
-VERSIONE_GESTIONALE = "50"     # mostrata in fondo al menu: serve a capire quale aggiornamento è installato
+VERSIONE_GESTIONALE = "56"     # mostrata in fondo al menu: serve a capire quale aggiornamento è installato
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

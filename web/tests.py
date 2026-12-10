@@ -1495,3 +1495,174 @@ class MetodoLungoTest(BaseDati):
         e = matching.abbina(self.anda, "XX-1", "Borsa shopping cotone manici")
         self.assertTrue(e.trovato)
         self.assertEqual(matching.ricalcola_tutti() >= 0, True)
+
+
+class VenditeAutomaticheTest(TestCase):
+    def test_scarica_e_importa_dal_sito(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from web import vendite_automatiche as va
+        from web.models import ImportazioneVendite
+        richieste = []
+
+        class Gestore(BaseHTTPRequestHandler):
+            def do_GET(self):
+                richieste.append(self.path)
+                corpo = XML_SITO if "year=2025" in self.path else b"<invoices></invoices>"
+                self.send_response(200); self.end_headers(); self.wfile.write(corpo)
+
+            def log_message(self, *a):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), Gestore)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{srv.server_port}/out.php?action=invoices&number=11707&operand=from&year=2026"
+        with self.settings(VENDITE_SITO_URL=url):
+            self.assertIn("year=2026", va.indirizzo())
+            self.assertIn("year=2025", va.indirizzo(2025))
+            self.assertEqual(va.scarica(va.indirizzo(2025)).count(b"<invoice>"), XML_SITO.count(b"<invoice>"))
+            self.assertEqual(va.scarica(va.indirizzo(2026)), b"")          # nessuna fattura nuova
+            from unittest import mock
+            with mock.patch("web.vendite_automatiche.indirizzo", lambda anno=None: url.replace("2026", "2025")), \
+                    mock.patch("web.lavori.LAVORI") as lavori:
+                testo = va.aggiorna("test")
+            self.assertIn("fatture nuove", testo)
+            self.assertEqual(ImportazioneVendite.objects.last().stato, "completata")
+            self.assertIn("number=", va.indirizzo(2025))
+        srv.shutdown()
+
+    def test_pagina_di_accesso_spiegata(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from web import vendite_automatiche as va
+
+        class Gestore(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200); self.end_headers(); self.wfile.write(b"<html><form>password</form></html>")
+
+            def log_message(self, *a):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), Gestore)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        with self.assertRaisesMessage(RuntimeError, "pagina di accesso"):
+            va.scarica(f"http://127.0.0.1:{srv.server_port}/out.php")
+        srv.shutdown()
+
+
+class CopiaDaiPCTest(TestCase):
+    """Copia dai PC dell'ufficio: chiave, elenco dei file mancanti, invio, fine giro, pagina."""
+
+    def _chiama(self, nome, chiave, **kw):
+        return self.client.post(reverse(f"web:copia_pc_{nome}"), HTTP_X_CHIAVE=chiave, **kw)
+
+    def test_giro_completo(self):
+        import base64, json, os, tempfile
+        from pathlib import Path
+        from unittest import mock
+        from web import copia_pc
+        from web.models import FileOneDrive, PCCopia
+        with tempfile.TemporaryDirectory() as d, self.settings(CARTELLA_LOCALE=d, ONEDRIVE_DIR=""), \
+                mock.patch.object(copia_pc, "leggi_in_background") as lettura:
+            os.environ.pop("OneDrive", None); os.environ.pop("OneDriveCommercial", None)
+            pc, chiave = copia_pc.nuova_chiave("PC prova")
+            self.assertNotIn(chiave, PCCopia.objects.get().chiave_hash)          # nel database solo l'impronta
+            self.assertEqual(self.client.get(reverse("web:copia_pc_stato"), HTTP_X_CHIAVE="sbagliata").status_code, 403)
+            self.assertEqual(self.client.get(reverse("web:copia_pc_stato"), HTTP_X_CHIAVE=chiave).json()["pc"], "PC prova")
+            FileOneDrive.objects.create(percorso="od/AMGS FATTURE/vecchia.pdf", dimensione=5, modificato=1700000000)
+            elenco = {"file": [
+                {"p": "AMGS FATTURE/nuova è.pdf", "d": 9, "m": 1794301200},
+                {"p": "AMGS FATTURE/vecchia.pdf", "d": 5, "m": 1700000000},
+                {"p": "AMGS FATTURE +TIMBRO/x.pdf", "d": 5, "m": 1},          # timbrate: mai
+                {"p": "Foto/x.jpg", "d": 5, "m": 1},                          # altre cartelle: mai
+                {"p": "AMGS ORDINI/../../etc/passwd", "d": 5, "m": 1},        # fuori cartella: mai
+                {"p": "AMGS ORDINI/~$bozza.docx", "d": 5, "m": 1}]}
+            r = self._chiama("elenco", chiave, data=json.dumps(elenco), content_type="application/json").json()
+            self.assertEqual(r, {"nuovi": ["AMGS FATTURE/nuova è.pdf"], "vecchi": ["AMGS FATTURE/vecchia.pdf"]})
+
+            def manda(rel, corpo, m):
+                return self._chiama("file", chiave, data=corpo, content_type="application/octet-stream",
+                                    HTTP_X_PERCORSO=base64.b64encode(rel.encode()).decode(), HTTP_X_MODIFICATO=str(m))
+            self.assertEqual(manda("AMGS FATTURE/nuova è.pdf", b"%PDF-nuova", 1794301200).status_code, 200)
+            self.assertEqual(manda("AMGS FATTURE +TIMBRO/x.pdf", b"x", 1).status_code, 400)
+            self.assertEqual(manda("../fuori.pdf", b"x", 1).status_code, 400)
+            f = Path(d, "onedrive", "AMGS FATTURE", "nuova è.pdf")
+            self.assertEqual(f.read_bytes(), b"%PDF-nuova")
+            self.assertEqual(int(f.stat().st_mtime), 1794301200)
+            elenco["file"][0]["d"] = 10
+            r = self._chiama("elenco", chiave, data=json.dumps(elenco), content_type="application/json").json()
+            self.assertEqual(r["nuovi"], [])                                   # già arrivato: non si rimanda
+            self._chiama("fine", chiave, data=json.dumps({"inviati": 1, "errori": 0, "restano": 1}),
+                         content_type="application/json")
+            lettura.assert_called_once()
+            pc.refresh_from_db()
+            self.assertEqual(pc.file_ricevuti, 1)
+            self.assertIn("1 file mandati", pc.ultimo_esito)
+            from web.onedrive import cartella_onedrive
+            self.assertEqual(cartella_onedrive(), Path(d, "onedrive"))
+            pc.attivo = False; pc.save()
+            self.assertEqual(manda("AMGS FATTURE/altra.pdf", b"x", 1).status_code, 403)   # chiave revocata
+
+    def test_programma_vecchio_byte_come_numeri(self):
+        """Il programma dei PC fino alla v55 mandava il JSON come "123 34 102 ...": va accettato lo stesso."""
+        import json
+        from unittest import mock
+        from web import copia_pc
+        with mock.patch.object(copia_pc, "leggi_in_background") as lettura:
+            pc, chiave = copia_pc.nuova_chiave("PC vecchio")
+
+            def come_numeri(dati):
+                return " ".join(str(b) for b in json.dumps(dati).encode("utf-8"))
+            r = self._chiama("elenco", chiave, data=come_numeri({"file": [{"p": "AMGS FATTURE/è.pdf", "d": 1, "m": 1}]}),
+                             content_type="application/json; charset=utf-8")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["nuovi"], ["AMGS FATTURE/è.pdf"])
+            self._chiama("fine", chiave, data=come_numeri({"inviati": 2, "errori": 0, "restano": 0}),
+                         content_type="application/json")
+            lettura.assert_called_once()
+            pc.refresh_from_db()
+            self.assertIn("2 file mandati", pc.ultimo_esito)
+            r = self._chiama("elenco", chiave, data="1 2 999", content_type="application/json")
+            self.assertEqual(r.status_code, 400)
+
+    def test_programma_pc_manda_byte(self):
+        """La funzione Json del programma per i PC deve restituire byte[] (la virgola prima dell'espressione)."""
+        from pathlib import Path
+        from django.conf import settings as s
+        testo = (Path(s.BASE_DIR) / "attiva_copia_onedrive.cmd").read_text(encoding="ascii")
+        self.assertIn("return ,([Text.Encoding]::UTF8.GetBytes(", testo)
+
+    def test_pagine_impostazioni(self):
+        u = User.objects.create_superuser("od", "o@d.it", "x")
+        self.client.force_login(u)
+        r = self.client.get(reverse("web:importa_onedrive"))
+        self.assertContains(r, "Copia dai PC dell'ufficio")
+        r = self.client.post(reverse("web:importa_onedrive"), {"azione": "pc_aggiungi", "nome": "PC reception"}, follow=True)
+        self.assertContains(r, "SPC-")                                    # la chiave si vede una volta
+        self.assertNotContains(self.client.get(reverse("web:importa_onedrive")), "SPC-")
+        r = self.client.get(reverse("web:copia_pc_programma"))
+        self.assertIn(b"#==PS1==", r.content)
+        self.assertIn(b"\r\n", r.content)
+        r = self.client.get(reverse("web:fatture") + "?direzione=attiva")
+        self.assertContains(r, "Indirizzo dell'esportazione")
+        self.client.post(reverse("web:fatture"), {"azione": "vendite_salva", "url": "https://admin.esempio.it/out.php?year=2026&number=1",
+                                                  "ore": "6", "utente": "", "password": "segreta"})
+        from web import vendite_automatiche as va
+        self.assertTrue(va.configurato())
+        self.assertEqual(va.password(), "segreta")
+        r = self.client.get(reverse("web:fatture") + "?direzione=attiva")
+        self.assertNotContains(r, "segreta")                       # la password non torna mai nella pagina
+
+
+class MenuEVenditeOrarieTest(TestCase):
+    def test_leggi_onedrive_nel_menu_anche_senza_cartella_e_vendite_ogni_ora(self):
+        from web import vendite_automatiche as va
+        u = User.objects.create_superuser("m", "m@d.it", "x")
+        self.client.force_login(u)
+        with self.settings(ONEDRIVE_DIR="", ARCHIVIO_ONEDRIVE="locale"):
+            r = self.client.get(reverse("web:fatture") + "?direzione=attiva")
+            self.assertContains(r, reverse("web:importa_onedrive"))
+            self.assertContains(r, "ogni ora")
+        self.assertTrue(va.configurato())
+        self.assertEqual(va.ore(), 1)
+        self.assertIn("year=", va.indirizzo())
