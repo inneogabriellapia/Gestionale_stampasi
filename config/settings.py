@@ -321,7 +321,7 @@ LOGGING = {
     },
 }
 
-VERSIONE_GESTIONALE = "56"     # mostrata in fondo al menu: serve a capire quale aggiornamento è installato
+VERSIONE_GESTIONALE = "59"     # serve a capire quale aggiornamento è installato (la manda anche la copia dai PC)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

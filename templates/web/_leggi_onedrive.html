@@ -56,7 +56,8 @@
     <button class="btn btn-secondary btn-sm">Salva</button></form>
   <span class="muted small">{% if corrente %}Lettura in corso: l'aggiornamento automatico riparte quando finisce.{% elif prossimo %}Prossimo aggiornamento automatico verso le {{ prossimo|date:"H:i" }} (non è immediato: per leggere subito usa "Aggiorna adesso").{% else %}Aggiornamento automatico spento: usa "Aggiorna adesso".{% endif %}
     {% if ultima_auto %}Ultimo automatico: {{ ultima_auto.avviata_il|date:"d/m H:i" }} · {{ ultima_auto.get_stato_display|lower }} · {{ ultima_auto.creati }} nuovi.{% endif %}
-    Si leggono solo i file nuovi o cambiati.</span>
+    Si leggono solo i file nuovi o cambiati.
+    <br><b>"Aggiorna adesso" e l'automatico leggono {% if cartelle_aggiorna|length == 1 %}1 cartella{% else %}{{ cartelle_aggiorna|length }} cartelle{% endif %}:</b> {{ cartelle_aggiorna|join:", "|default:"nessuna" }}. Per cambiarle scegli "Tutte le cartelle" qui sotto e premi "Leggi".</span>
 </div></section>
 {% if da_riprendere %}
 <section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Lettura {{ da_riprendere.get_stato_display|lower }}</h2></div><div class="card-b">

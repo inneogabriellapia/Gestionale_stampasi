@@ -1178,6 +1178,8 @@ class MenuCartelleOneDriveTest(TestCase):
                 ImportazioneOneDrive.objects.create(cartelle=["ANDA FATTURE", "MID OCEAN ORDINI"], stato="completata")
                 ImportazioneOneDrive.objects.create(cartelle=["ANDA FATTURE"], stato="completata")
                 self.assertEqual(sorted(cartelle_salvate()), ["ANDA FATTURE", "MID OCEAN ORDINI"])
+                html = self.client.get(reverse("web:fatture") + "?direzione=passiva").content.decode()
+                self.assertIn("leggono 2 cartelle:</b> ANDA FATTURE, MID OCEAN ORDINI", html)
 
 
 class AutomaticoOneDriveTest(TestCase):

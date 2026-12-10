@@ -1181,12 +1181,13 @@ def _cartelle_scelte(request, cartelle):
 def _contesto_onedrive(request):
     """I dati del riquadro "Leggi da OneDrive" in Fatture ricevute."""
     from .archivio_locale import radice
-    from .importa_onedrive import (cartelle_principali, da_riprendere, impostazioni_automatico, in_corso,
-                                   prossimo_aggiornamento)
+    from .importa_onedrive import (cartelle_principali, cartelle_salvate, da_riprendere, impostazioni_automatico,
+                                   in_corso, prossimo_aggiornamento)
     from .models import FileOneDrive, ImportazioneOneDrive
 
     return {
         "tutte_le_cartelle": TUTTE_LE_CARTELLE,
+        "cartelle_aggiorna": cartelle_salvate(),
         "da_riprendere": da_riprendere(),
         "radice": radice(), "cartelle": cartelle_principali(), "corrente": in_corso(),
         "ultima": ImportazioneOneDrive.objects.exclude(stato__in=["in_corso", "richiesta_stop"]).first(),
