@@ -101,11 +101,38 @@
     inp.addEventListener("change", function () { carica(inp.files, inp.dataset.caricaSubito); inp.value = ""; });
   });
 
+  // pagine con un proprio riquadro per i file (Importa da Excel, catalogo prodotti): il file trascinato va nel
+  // riquadro e si invia con il pulsante del modulo, NON al caricamento documenti (che non accetta gli Excel)
+  var zoneLocali = $$("label.dropzone").filter(function (z) {
+    var i = z.querySelector("input[type=file]"); return i && !i.hasAttribute("data-carica-subito");
+  });
+  function mostraNome(z, inp) {
+    var t = z.querySelector("strong");
+    if (t && inp.files.length) { t.dataset.originale = t.dataset.originale || t.textContent; t.textContent = "Scelto: " + inp.files[0].name; }
+  }
+  zoneLocali.forEach(function (z) {
+    var inp = z.querySelector("input[type=file]");
+    inp.addEventListener("change", function () { mostraNome(z, inp); });
+    z.addEventListener("dragover", function (e) { e.preventDefault(); z.classList.add("over"); });
+    z.addEventListener("dragleave", function () { z.classList.remove("over"); });
+    z.addEventListener("drop", function (e) {
+      e.preventDefault(); e.stopPropagation(); z.classList.remove("over");
+      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+      var dt = new DataTransfer(); dt.items.add(e.dataTransfer.files[0]);
+      inp.files = dt.files; mostraNome(z, inp);
+    });
+  });
+
   // trascina su qualunque punto della pagina
   var velo = $("#rilascia"), contatore = 0;
   function haFile(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0; }
+  if (zoneLocali.length) {
+    // qui niente caricamento documenti: fuori dai riquadri il file trascinato viene ignorato (il browser non lo apre)
+    document.addEventListener("dragover", function (e) { if (haFile(e)) e.preventDefault(); });
+    document.addEventListener("drop", function (e) { if (haFile(e)) e.preventDefault(); });
+  }
   document.addEventListener("dragenter", function (e) {
-    if (!haFile(e)) return;
+    if (!haFile(e) || zoneLocali.length) return;
     contatore++; velo.hidden = false;
     var dz = e.target.closest && e.target.closest("[data-destinazione-zona]");
     var d = dz ? dz.dataset.destinazioneZona : (dialogo && dialogo.open ? destScelta : body.dataset.destinazione);
@@ -114,7 +141,7 @@
   document.addEventListener("dragleave", function () { if (--contatore <= 0) { contatore = 0; velo.hidden = true; } });
   document.addEventListener("dragover", function (e) { if (haFile(e)) e.preventDefault(); });
   document.addEventListener("drop", function (e) {
-    if (!haFile(e)) return;
+    if (!haFile(e) || zoneLocali.length) return;
     e.preventDefault(); contatore = 0; velo.hidden = true;
     if (zona) zona.classList.remove("over");
     var dz = e.target.closest ? e.target.closest("[data-destinazione-zona]") : null;
