@@ -22,8 +22,8 @@
     {% if vendite_sito %}<form method="post">{% csrf_token %}<input type="hidden" name="azione" value="vendite_sito">
       <button class="btn btn-secondary" {% if vendite_sito_in_corso or lavoro_vendite.attivo or lavoro_vendite.in_pausa %}disabled{% endif %}><svg class="i"><use href="#i-sparkle"/></svg>Aggiorna dal sito</button></form>
     <form method="post" style="display:flex;align-items:center;gap:8px">{% csrf_token %}<input type="hidden" name="azione" value="vendite_auto">
-      <label class="check" style="margin:0"><input type="checkbox" name="acceso" value="1" {% if vendite_sito_ore %}checked{% endif %}> Aggiorna da solo {% if vendite_sito_ore and vendite_sito_ore != 1 %}ogni {{ vendite_sito_ore|floatformat:"-1" }} ore{% else %}ogni ora{% endif %}</label>
-      <button class="btn btn-secondary btn-sm">Salva</button></form>{% endif %}
+      <label class="check" style="margin:0"><input type="checkbox" name="acceso" value="1" data-salva-subito {% if vendite_sito_ore %}checked{% endif %}> Aggiorna da solo {% if vendite_sito_ore and vendite_sito_ore != 1 %}ogni {{ vendite_sito_ore|floatformat:"-1" }} ore{% else %}ogni ora{% endif %}</label>
+      <noscript><button class="btn btn-secondary btn-sm">Salva</button></noscript></form>{% endif %}
   </summary>
   <form method="post" class="card-b form-grid" style="border-top:1px solid var(--border)">{% csrf_token %}
     <label class="field span-full"><span class="lbl">Indirizzo dell'esportazione (area admin del sito)</span>

@@ -40,9 +40,13 @@
         <div><div class="muted small">Imponibile (senza IVA) · è il valore usato per margini e controlli</div><div class="amount-big">€ {{ f.imponibile|euro }}</div></div>
         {% with e=f.etichetta_pagamento %}<span class="badge {{ e.0 }}">{{ e.1 }}</span>{% endwith %}
       </div>
+      <table class="tbl" style="margin-top:16px" aria-label="Riepilogo importi"><tbody>
+        <tr><td>Totale senza IVA e senza trasporto</td><td class="num">€ {{ riepilogo.merce|euro }}</td></tr>
+        <tr><td>Trasporto{% if not riepilogo.trasporto %} <span class="muted small">(nessuna riga di trasporto nel documento)</span>{% endif %}</td><td class="num">€ {{ riepilogo.trasporto|euro }}</td></tr>
+        <tr><td>IVA</td><td class="num">€ {{ riepilogo.iva|euro }}</td></tr>
+        <tr><td class="strong">Totale</td><td class="num strong">€ {{ riepilogo.totale|euro }}</td></tr>
+      </tbody></table>
       <div class="facts" style="margin-top:16px">
-        <div class="fact"><div class="k">Totale con IVA</div><div class="v">€ {{ f.totale|euro }}</div></div>
-        <div class="fact"><div class="k">IVA in fattura</div><div class="v">€ {{ f.imposta|euro }}</div></div>
         <div class="fact"><div class="k">Scadenza</div><div class="v">{{ f.data_scadenza|date:"d/m/Y"|default:"—" }}</div></div>
         <div class="fact"><div class="k">Residuo</div><div class="v">€ {{ f.residuo|euro }}</div></div>
         {% if f.protocollo %}<div class="fact"><div class="k">Protocollo acquisti</div><div class="v">{{ f.protocollo }}/{{ f.data_registrazione|date:"Y" }}</div></div>{% endif %}

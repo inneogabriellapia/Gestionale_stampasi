@@ -21,7 +21,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from anagrafiche.models import Azienda, Cliente, Fornitore
+from anagrafiche.models import AccordoRebate, Azienda, Cliente, Fornitore, ScaglioneRebate
 from fatture.models import Fattura, RigaFattura
 from ordini.models import OrdineCliente, OrdineFornitore, RigaOrdineCliente, RigaOrdineFornitore
 from prodotti.models import Categoria, CodiceFornitore, Prodotto, RegolaMatching
@@ -176,8 +176,9 @@ SCHEDE = {s.chiave: s for s in [
            ["denominazione", "partita_iva", "comune", "email", "attivo"], ["denominazione", "partita_iva", "email"]),
     Scheda("fornitori", Fornitore, "fornitore",
            ["denominazione", "partita_iva", "codice_fiscale", "nazione", "indirizzo", "cap", "comune", "provincia",
-            "email", "telefono", "giorni_pagamento", "nostro_codice_cliente", "alias_riconoscimento", "parser_pdf",
-            "tipo_integrazione", "timbro_x_mm", "timbro_y_mm", "note", "attivo"],
+            "email", "telefono", "giorni_pagamento", "nostro_codice_cliente", "trasporto_costo", "trasporto_costo_2",
+            "porto_franco", "sconti_concordati", "condizioni_note", "condizioni_trattativa", "alias_riconoscimento",
+            "parser_pdf", "tipo_integrazione", "timbro_x_mm", "timbro_y_mm", "note", "attivo"],
            ["denominazione", "partita_iva", "nazione", "giorni_pagamento", "attivo"], ["denominazione", "partita_iva"]),
     Scheda("prodotti", Prodotto, "prodotto",
            ["descrizione", "codice", "categoria", "pagina_sito", "parole_chiave", "tipo", "unita_misura",
@@ -187,6 +188,12 @@ SCHEDE = {s.chiave: s for s in [
            righe=Riga(CodiceFornitore, ["fornitore", "codice_fornitore", "descrizione_fornitore", "stato"], fk="prodotto",
                       extra=0, titolo="Codici dei fornitori collegati"),
            dopo_salvataggio=_dopo_codice),
+    Scheda("rebate", AccordoRebate, "accordo rebate",
+           ["nome", "anno", "fornitori", "calcolo", "applicazione", "fatturato_base", "rettifica", "note", "attivo"],
+           ["nome", "anno", "calcolo", "attivo"], ["nome", "nomi_nel_file"], solo_staff=True,
+           righe=Riga(ScaglioneRebate, ["soglia", "soglia_fino", "percentuale", "importo_fisso", "premio", "note"],
+                      fk="accordo", titolo="Livelli del premio"),
+           dettaglio=lambda o: reverse("web:rebate") + f"?anno={o.anno}"),
     Scheda("categorie", Categoria, "categoria", ["nome", "padre", "descrizione"], ["nome", "padre"], ["nome"]),
     Scheda("regole", RegolaMatching, "regola di matching",
            ["priorita", "fornitore", "campo", "espressione", "prodotto", "categoria", "attiva"],
@@ -240,6 +247,10 @@ def _scheda(request, chiave):
     return s
 
 
+def _valore_decimale(v):
+    return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def _valore(obj, campo):
     v = getattr(obj, campo)
     f = obj._meta.get_field(campo)
@@ -248,8 +259,26 @@ def _valore(obj, campo):
     if isinstance(v, bool):
         return "sì" if v else "no"
     if isinstance(v, Decimal):
-        return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return _valore_decimale(v)
     return "" if v is None else v
+
+
+def prezzi_acquisto(id_prodotti):
+    """Ultimo prezzo di acquisto di ogni prodotto, dalle fatture ricevute (prezzo unitario al netto degli sconti).
+    -> {id prodotto: {"prezzo", "fornitore", "data"}}"""
+    from django.db.models import OuterRef, Subquery
+    ultime = (RigaFattura.objects.filter(prodotto=OuterRef("pk"), fattura__direzione="passiva", quantita__gt=0,
+                                         imponibile__gt=0)
+              .order_by("-fattura__data", "-pk").values("pk")[:1])
+    id_righe = (Prodotto.objects.filter(pk__in=id_prodotti).annotate(riga=Subquery(ultime))
+                .exclude(riga=None).values_list("riga", flat=True))
+    risultato = {}
+    for r in RigaFattura.objects.filter(pk__in=list(id_righe)).select_related("fattura__fornitore"):
+        fornitore = r.fattura.fornitore
+        risultato[r.prodotto_id] = {"prezzo": (r.imponibile / r.quantita).quantize(Decimal("0.01")),
+                                    "fornitore": fornitore.denominazione if fornitore else "",
+                                    "data": r.fattura.data}
+    return risultato
 
 
 class RigheFormSet(forms.BaseInlineFormSet):
@@ -284,9 +313,18 @@ def elenco(request, chiave):
         qs = qs.filter(note__startswith="Creato automaticamente").order_by("-pk")    # creati dal programma
     if s.chiave == "azienda":
         return redirect("web:scheda_modifica", chiave="azienda", pk=Azienda.corrente().pk)
+    if s.chiave == "rebate":
+        return redirect("web:rebate")
     pagina = Paginator(qs, 50).get_page(request.GET.get("pagina"))
     righe = [(o, [_valore(o, c) for c in s.colonne]) for o in pagina]
     intestazioni = [s.modello._meta.get_field(c).verbose_name.capitalize() for c in s.colonne]
+    if s.chiave == "prodotti":
+        acquisto = prezzi_acquisto([o.pk for o in pagina])
+        dopo = s.colonne.index("prezzo_vendita") + 1
+        intestazioni.insert(dopo, "Prezzo di acquisto (ultima fattura)")
+        for o, valori in righe:
+            p = acquisto.get(o.pk)
+            valori.insert(dopo, f"{_valore_decimale(p['prezzo'])} · {p['fornitore']}" if p else "—")
     consigliata = None
     if s.chiave == "categorie":
         from web.models import Impostazione
@@ -335,8 +373,13 @@ def modifica(request, chiave, pk=None):
     sezione = None
     if s.chiave == "fatture" and obj is not None:
         sezione = "emesse" if obj.direzione == "attiva" else "ricevute"
+    extra = {}
+    if s.chiave == "fornitori" and obj is not None:
+        from anagrafiche.rebate import stato_accordo
+        extra["rebate_fornitore"] = [stato_accordo(a) for a in obj.accordi_rebate.filter(attivo=True)
+                                     .order_by("-anno", "nome").prefetch_related("fornitori", "scaglioni")[:6]]
     return render(request, "web/scheda_modifica.html", {"s": s, "obj": obj, "form": form, "righe": righe,
-                                                        "sezione_forzata": sezione})
+                                                        "sezione_forzata": sezione, **extra})
 
 
 @login_required

@@ -179,8 +179,19 @@ PAGINE = {
     "fornitori": {
         "titolo": "Fornitori",
         "serve": "Le aziende da cui comprate, con termini di pagamento e impostazioni per i fornitori UE.",
-        "passi": ["Si creano da soli dai documenti o con \"Nuovo fornitore\".", "Per i fornitori UE: tipo di integrazione (TD18 beni, TD17 servizi) e posizione del timbro sul PDF."],
+        "passi": ["Si creano da soli dai documenti o con \"Nuovo fornitore\".", "Nella scheda di ogni fornitore, in alto, ci sono le condizioni generali (trasporto, porto franco, sconti, trattative) e i rebate. Si caricano tutte insieme con \"Importa condizioni (Excel)\".", "Per i fornitori UE: tipo di integrazione (TD18 beni, TD17 servizi) e posizione del timbro sul PDF."],
         "consigli": [],
+    },
+    "rebate": {
+        "titolo": "Rebate",
+        "serve": "I premi di fine anno dei fornitori: quanto avete comprato, che premio avete già raggiunto e quanto manca al livello successivo.",
+        "passi": [
+            "Carica il file Excel dei rebate con \"Importa da Excel\" (colonne FORNITORE, SOGLIA FATTURATO, PREMIO, APPLICAZIONE).",
+            "Il fatturato è l'imponibile delle fatture ricevute dell'anno, senza trasporto, spese di incasso e SIAE, meno le note di credito.",
+            "La barra mostra quanto manca alla soglia successiva; la previsione al 31/12 proietta il fatturato di oggi su tutto l'anno.",
+            "Con \"Modifica\" colleghi i fornitori giusti, correggi i livelli o aggiungi a mano il fatturato non ancora arrivato.",
+        ],
+        "consigli": ["Quando un fornitore arriva vicino alla soglia (80% di serie, si cambia in fondo alla pagina) compare un avviso nel Cruscotto."],
     },
     "regole": {
         "titolo": "Regole di matching",
@@ -263,5 +274,5 @@ PROBLEMI = [
 ]
 
 ORDINE_GUIDA = ["cruscotto", "importa", "controllo", "ricevute", "emesse", "commesse", "ordini-fornitore", "timbrate",
-                "margini", "matching", "prodotti", "categorie", "clienti", "fornitori", "archivio", "importa_onedrive", "regole",
+                "margini", "matching", "prodotti", "categorie", "clienti", "fornitori", "rebate", "archivio", "importa_onedrive", "regole",
                 "azienda", "rete", "utenti", "registro", "cerca"]

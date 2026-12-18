@@ -10,6 +10,11 @@ Cosa fa:
   4. controlla che il numero di dati copiati sia uguale
   5. aggiorna il file .env (DB_ENGINE=postgresql e i dati di accesso)
 Il file db.sqlite3 non viene cancellato: resta come copia di sicurezza.
+
+    .venv\\Scripts\\python manage.py passa_a_postgres --solo-accesso
+
+Quando il .env punta già a PostgreSQL ma la password non va ("autenticazione con password fallita"):
+rifà utente e password, crea le tabelle mancanti e aggiorna il .env, senza copiare dati e senza cancellarne.
 """
 import getpass
 import io
@@ -61,9 +66,11 @@ class Command(BaseCommand):
         parser.add_argument("--admin", default="postgres", help="Utente amministratore di PostgreSQL")
         parser.add_argument("--sovrascrivi", action="store_true",
                             help="Se il database PostgreSQL contiene già dati, li cancella e ricopia")
+        parser.add_argument("--solo-accesso", action="store_true",
+                            help="Rifà solo utente, password e tabelle (nessuna copia di dati, niente viene cancellato)")
 
     def handle(self, *args, **o):
-        if settings.DATABASES["default"]["ENGINE"].endswith("postgresql"):
+        if settings.DATABASES["default"]["ENGINE"].endswith("postgresql") and not o["solo_accesso"]:
             raise CommandError("Il gestionale usa già PostgreSQL (DB_ENGINE=postgresql nel file .env).")
         try:
             import psycopg
@@ -118,6 +125,12 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.MIGRATE_HEADING("3/5 Creazione delle tabelle"))
         esegui("migrate", "--noinput")
+        if o["solo_accesso"]:
+            self._scrivi_env(o, password)
+            self.stdout.write(self.style.SUCCESS(
+                "\nFatto: utente e password del database rifatti, tabelle a posto, file .env aggiornato.\n"
+                "  - Riavvia il gestionale. Se il database era nuovo: manage.py inizializza e manage.py createsuperuser."))
+            return
         conteggio = esegui("shell", "-c",
                            "from fatture.models import Fattura; from prodotti.models import Prodotto; "
                            "print(Fattura.objects.count() + Prodotto.objects.count())")
@@ -143,13 +156,16 @@ class Command(BaseCommand):
             raise CommandError(f"Copiati {copiati} elementi su {oggetti}: il file .env NON è stato cambiato.")
         self.stdout.write(f"  copiati {copiati} elementi")
 
-        self.stdout.write(self.style.MIGRATE_HEADING("5/5 Aggiornamento del file .env"))
-        aggiorna_env(Path(settings.BASE_DIR) / ".env", {
-            "DB_ENGINE": "postgresql", "DB_NAME": o["database"], "DB_USER": o["utente"], "DB_PASSWORD": password,
-            "DB_HOST": o["host"], "DB_PORT": str(o["porta"]),
-        })
+        self._scrivi_env(o, password)
         self.stdout.write(self.style.SUCCESS(
             "\nFatto: il gestionale ora usa PostgreSQL.\n"
             "  - Chiudi il gestionale (Ctrl+C nel suo terminale) e riavvialo.\n"
             "  - db.sqlite3 resta come copia di sicurezza: tienilo qualche settimana, poi puoi cancellarlo.\n"
             "  - La password del database è stata creata a caso e salvata solo nel file .env."))
+
+    def _scrivi_env(self, o, password):
+        self.stdout.write(self.style.MIGRATE_HEADING("5/5 Aggiornamento del file .env"))
+        aggiorna_env(Path(settings.BASE_DIR) / ".env", {
+            "DB_ENGINE": "postgresql", "DB_NAME": o["database"], "DB_USER": o["utente"], "DB_PASSWORD": password,
+            "DB_HOST": o["host"], "DB_PORT": str(o["porta"]),
+        })

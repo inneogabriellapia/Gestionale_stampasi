@@ -11,6 +11,15 @@
   </div>
 </div>
 
+{% if rebate_vicini %}
+<section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Rebate vicini</h2>
+  <a class="btn btn-ghost btn-sm" href="{% url 'web:rebate' %}">Vedi tutti i rebate</a></div><div class="card-b stack">
+  {% for s in rebate_vicini %}<div class="callout warn"><svg class="i"><use href="#i-tag"/></svg>
+    <span class="grow"><b>{{ s.messaggio }}</b>{% if s.fornitori %} ({% for f in s.fornitori %}{{ f.denominazione }}{% if not forloop.last %} + {% endif %}{% endfor %}){% endif %}.
+      <span class="small">Siete al {{ s.avanzamento }}% della soglia di € {{ s.prossimo.soglia|euro:0 }}{% if s.premio_prossimo %} · premio a quel livello circa € {{ s.premio_prossimo|euro:0 }}{% endif %}{% if s.raggiungibile %} · con questo ritmo ci arrivate entro fine anno{% endif %}.</span></span></div>{% endfor %}
+</div></section>
+{% endif %}
+
 <div class="grid g4">
   <a class="card todo {% if n_da_controllare %}warn{% else %}ok{% endif %}" href="{% url 'web:da_confermare' %}">
     <span class="ico"><svg class="i"><use href="#i-inbox"/></svg></span>

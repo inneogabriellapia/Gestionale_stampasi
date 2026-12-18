@@ -51,9 +51,9 @@
 <section class="card" style="margin-bottom:16px"><div class="card-b" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
   {% if not corrente %}<form method="post" action="{% url 'web:importa_onedrive' %}">{% csrf_token %}<button class="btn btn-primary" name="azione" value="aggiorna_ora"><svg class="i"><use href="#i-sparkle"/></svg>Aggiorna adesso</button></form>{% endif %}
   <form method="post" action="{% url 'web:importa_onedrive' %}" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="azione" value="automatico">
-    <label class="check" style="margin:0"><input type="checkbox" name="acceso" value="1" {% if auto_acceso %}checked{% endif %}> Aggiorna da solo ogni</label>
-    <select name="minuti" aria-label="Ogni quanto" style="width:auto;min-width:130px">{% for m, t in scelte_minuti %}<option value="{{ m }}" {% if m == auto_minuti %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
-    <button class="btn btn-secondary btn-sm">Salva</button></form>
+    <label class="check" style="margin:0"><input type="checkbox" name="acceso" value="1" data-salva-subito {% if auto_acceso %}checked{% endif %}> Aggiorna da solo ogni</label>
+    <select name="minuti" aria-label="Ogni quanto" data-salva-subito style="width:auto;min-width:130px">{% for m, t in scelte_minuti %}<option value="{{ m }}" {% if m == auto_minuti %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+    <noscript><button class="btn btn-secondary btn-sm">Salva</button></noscript></form>
   <span class="muted small">{% if corrente %}Lettura in corso: l'aggiornamento automatico riparte quando finisce.{% elif prossimo %}Prossimo aggiornamento automatico verso le {{ prossimo|date:"H:i" }} (non è immediato: per leggere subito usa "Aggiorna adesso").{% else %}Aggiornamento automatico spento: usa "Aggiorna adesso".{% endif %}
     {% if ultima_auto %}Ultimo automatico: {{ ultima_auto.avviata_il|date:"d/m H:i" }} · {{ ultima_auto.get_stato_display|lower }} · {{ ultima_auto.creati }} nuovi.{% endif %}
     Si leggono solo i file nuovi o cambiati.

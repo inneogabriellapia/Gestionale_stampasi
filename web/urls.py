@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import copia_pc, crud, views
+from . import copia_pc, crud, views, viste_rebate
 
 app_name = "web"
 
@@ -25,6 +25,8 @@ urlpatterns = [
     path("commesse/<int:pk>/", views.commessa, name="commessa"),
     path("matching/", views.matching_view, name="matching"),
     path("margini/", views.margini, name="margini"),
+    path("rebate/", viste_rebate.rebate, name="rebate"),
+    path("rebate/importa/", viste_rebate.importa_condizioni, name="importa_condizioni"),
     path("rete/", views.rete, name="rete"),
     path("prodotti/importa/", views.importa_catalogo, name="importa_catalogo"),
     path("onedrive/", views.onedrive, name="onedrive"),

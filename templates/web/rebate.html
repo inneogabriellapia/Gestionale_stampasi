@@ -1,0 +1,62 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Rebate {{ anno }}{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Rebate {{ anno }}</h1>
+    <div class="sub">Premi dei fornitori: fatturato dell'anno (imponibile senza trasporto e spese, meno le note di credito), livello raggiunto e quanto manca al successivo.</div></div>
+  <div class="actions">
+    {% if anni|length > 1 %}<form data-auto class="toolbar" style="padding:0;border:0"><select name="anno" aria-label="Anno">{% for a in anni %}<option value="{{ a }}" {% if a == anno %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></form>{% endif %}
+    <a class="btn btn-secondary" href="{% url 'web:importa_condizioni' %}"><svg class="i"><use href="#i-upload"/></svg>Importa da Excel</a>
+    <a class="btn btn-primary" href="{% url 'web:scheda_nuova' 'rebate' %}"><svg class="i"><use href="#i-plus"/></svg>Nuovo accordo</a>
+  </div>
+</div>
+
+{% if stati %}
+<div class="grid g3" style="margin-bottom:16px">
+  <section class="card"><div class="card-b"><div class="kpi-label">Fatturato che conta per i rebate</div><div class="kpi-value">€ {{ tot_fatturato|euro:0 }}</div></div></section>
+  <section class="card"><div class="card-b"><div class="kpi-label">Premi già maturati</div><div class="kpi-value">€ {{ tot_maturato|euro:0 }}</div></div></section>
+  <section class="card"><div class="card-b"><div class="kpi-label">Vicini alla soglia successiva (≥ {{ vicino_da }}%)</div><div class="kpi-value">{{ n_vicini }}</div></div></section>
+</div>
+
+{% for s in senza_fornitore %}<div class="callout warn" style="margin-bottom:10px"><svg class="i"><use href="#i-alert"/></svg>
+  <span class="grow"><b>{{ s.accordo.nome }}</b>: nessun fornitore collegato{% if s.accordo.nomi_nel_file %} (nel file: "{{ s.accordo.nomi_nel_file }}"){% endif %}, quindi il fatturato è zero.
+  <a href="{% url 'web:scheda_modifica' 'rebate' s.accordo.pk %}">Collega il fornitore</a></span></div>{% endfor %}
+
+<section class="card card-flush">
+  <div class="table-wrap"><table class="tbl">
+    <thead><tr><th>Accordo</th><th class="num">Fatturato {{ anno }}</th><th>Livello raggiunto</th><th class="num">Premio maturato</th>
+      <th style="min-width:220px">Verso il livello successivo</th><th class="num">Previsione al 31/12</th><th></th></tr></thead>
+    <tbody>{% for s in stati %}
+    <tr>
+      <td><b>{{ s.accordo.nome }}</b>{% if s.vicino %} <span class="badge attesa">vicino</span>{% endif %}
+        <div class="muted small">{{ s.accordo.get_calcolo_display }}{% if s.accordo.applicazione %} · {{ s.accordo.applicazione }}{% endif %}</div>
+        <div class="muted small">{% for f in s.fornitori %}<a href="{% url 'web:scheda_modifica' 'fornitori' f.pk %}">{{ f.denominazione }}</a>{% if not forloop.last %} + {% endif %}{% empty %}<span class="badge danger">nessun fornitore collegato</span>{% endfor %}</div>
+        {% if s.accordo.note %}<div class="muted small">{{ s.accordo.note|linebreaksbr }}</div>{% endif %}</td>
+      <td class="num">€ {{ s.fatturato|euro:0 }}{% if s.accordo.rettifica %}<div class="muted small">di cui a mano € {{ s.accordo.rettifica|euro:0 }}</div>{% endif %}</td>
+      <td>{% if s.raggiunto %}da € {{ s.raggiunto.soglia|euro:0 }} · <b>{{ s.raggiunto.descrizione_premio }}</b>{% if s.raggiunto.note %} <span class="muted small">({{ s.raggiunto.note }})</span>{% endif %}{% else %}<span class="muted">nessuno</span>{% endif %}</td>
+      <td class="num strong">€ {{ s.premio_maturato|euro:0 }}</td>
+      <td>{% if s.prossimo %}
+          <div class="kpi-bar" title="{{ s.avanzamento }}% della soglia"><span style="width:{{ s.avanzamento }}%;background:var({% if s.vicino %}--warning{% else %}--primary{% endif %})"></span></div>
+          <div class="small">Mancano <b>€ {{ s.mancante|euro:0 }}</b> per il premio <b>{{ s.prossimo.descrizione_premio }}</b> (soglia € {{ s.prossimo.soglia|euro:0 }}, {{ s.avanzamento }}%)</div>
+          {% if s.premio_prossimo %}<div class="muted small">premio a quel livello: circa € {{ s.premio_prossimo|euro:0 }}</div>{% endif %}
+        {% else %}<span class="badge ok">ultimo livello raggiunto</span>{% endif %}</td>
+      <td class="num">€ {{ s.previsione|euro:0 }}{% if s.raggiungibile %}<div><span class="badge ok">arriva alla soglia</span></div>{% endif %}</td>
+      <td class="num"><a class="btn btn-ghost btn-sm" href="{% url 'web:scheda_modifica' 'rebate' s.accordo.pk %}"><svg class="i i-sm"><use href="#i-edit"/></svg>Modifica</a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% else %}
+<section class="card"><div class="empty"><div class="empty-icon"><svg class="i"><use href="#i-tag"/></svg></div>
+  <h3>Nessun rebate per il {{ anno }}</h3>
+  <p><a class="btn btn-primary" href="{% url 'web:importa_condizioni' %}">Importa il file Excel dei rebate</a></p></div></section>
+{% endif %}
+
+<section class="card" style="margin-top:16px"><div class="card-b">
+  <form method="post" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="azione" value="vicino">
+    <span>Mostra l'avviso nel Cruscotto quando un fornitore arriva al</span>
+    <input name="vicino" value="{{ vicino_da }}" inputmode="numeric" style="width:70px" aria-label="Percentuale">
+    <span>% della soglia successiva.</span>
+    <button class="btn btn-secondary btn-sm">Salva</button></form>
+  <p class="muted small" style="margin:10px 0 0">La previsione al 31/12 proietta il fatturato di oggi su tutto l'anno. Il calcolo dei premi segue l'applicazione indicata nel file: le righe "da chiarire" vanno confermate con il fornitore.</p>
+</div></section>
+{% endblock %}

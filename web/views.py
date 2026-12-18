@@ -125,6 +125,8 @@ def cruscotto(request):
         "n_ue": Fattura.objects.filter(direzione="passiva", reverse_charge=True, data__gte=oggi.replace(day=1)).count(),
         "ultime": Fattura.objects.select_related("cliente", "fornitore").order_by("-creato_il")[:6],
     }
+    from .viste_rebate import avvisi_rebate
+    ctx["rebate_vicini"] = avvisi_rebate(request.user)
     return render(request, "web/cruscotto.html", ctx)
 
 
@@ -510,8 +512,9 @@ def _vendite_impostazioni(request):
             messages.error(request, "L'indirizzo deve iniziare con https://")
             return torna
         Impostazione.scrivi("vendite_url", indirizzo_web)
-        ore = request.POST.get("ore", "6").replace(",", ".")
-        Impostazione.scrivi("vendite_ore", ore if re.fullmatch(r"\d+(\.\d+)?", ore) else "6")
+        ore = request.POST.get("ore", "").strip().replace(",", ".")
+        if re.fullmatch(r"\d+(\.\d+)?", ore):            # vuoto o sbagliato = resta quello di adesso
+            Impostazione.scrivi("vendite_ore", ore)
         Impostazione.scrivi("vendite_utente", request.POST.get("utente", "").strip())
         if request.POST.get("password"):                 # vuoto = lascia quella salvata
             Impostazione.scrivi("vendite_password", request.POST["password"])
@@ -563,6 +566,7 @@ def fattura(request, pk):
     sconti, totale_sconti = f.sconti()
     return render(request, "web/fattura.html", {
         "sconti": sconti, "totale_sconti": totale_sconti, "giro": request.GET.get("giro") == "1",
+        "riepilogo": f.riepilogo(),
         "f": f, "righe": righe, "sezione_forzata": "emesse" if f.direzione == "attiva" else "ricevute", "pagamento_form": PagamentoForm(initial={"importo": f.residuo}),
         "modifica_url": reverse("web:scheda_modifica", args=["fatture", f.pk]),
     })
@@ -926,9 +930,34 @@ class NuovaPasswordForm(forms.Form):
 class UtenteForm(forms.ModelForm):
     class Meta:
         model = User
-        fields = ["username", "first_name", "last_name", "email", "is_active", "is_staff"]
+        fields = ["username", "first_name", "last_name", "email", "is_active", "is_staff", "is_superuser"]
         labels = {"is_staff": "Responsabile (può gestire archivi, computer e cancellare)",
+                  "is_superuser": "Amministratore (vede e può fare tutto, anche gestire gli utenti)",
                   "is_active": "Attivo (può accedere)"}
+        help_texts = {"is_staff": "", "is_superuser": "", "is_active": "", "username": ""}
+
+    def clean(self):
+        dati = super().clean()
+        if dati.get("is_superuser"):
+            dati["is_staff"] = True                 # l'amministratore è anche responsabile
+        return dati
+
+
+class CambiaPasswordForm(SetPasswordForm):
+    """Modifica di un utente esistente: la password si cambia solo se scritta (vuota = resta quella di adesso)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for campo in self.fields.values():
+            campo.required = False
+
+    def clean(self):
+        if not (self.data.get(self.add_prefix("new_password1")) or self.data.get(self.add_prefix("new_password2"))):
+            return {}                               # niente da cambiare
+        for nome in ("new_password1", "new_password2"):
+            if not self.cleaned_data.get(nome):
+                self.add_error(nome, "Scrivi la nuova password in tutte e due le caselle.")
+        return super().clean()
 
 
 @login_required
@@ -942,11 +971,12 @@ def utente(request, pk=None):
     _solo_amministratori(request)
     obj = get_object_or_404(User, pk=pk) if pk else None
     form = UtenteForm(request.POST or None, instance=obj, prefix="u")
-    pw = (SetPasswordForm(obj, request.POST or None, prefix="p") if obj
+    pw = (CambiaPasswordForm(obj, request.POST or None, prefix="p") if obj
           else NuovaPasswordForm(request.POST or None, prefix="p", username=request.POST.get("u-username", "")))
     if request.method == "POST":
         creato = False
-        cambia_pw = bool(request.POST.get("p-new_password1") or request.POST.get("p-password1"))
+        cambia_pw = bool(request.POST.get("p-new_password1") or request.POST.get("p-new_password2")
+                         or request.POST.get("p-password1"))
         if not (form.is_valid() and (not cambia_pw and obj or pw.is_valid())):
             messages.error(request, "Utente non salvato: controlla i campi segnati in rosso.")
         if form.is_valid() and (not cambia_pw and obj or pw.is_valid()):
@@ -960,6 +990,9 @@ def utente(request, pk=None):
                 else:
                     if obj == request.user and not form.cleaned_data["is_active"]:
                         messages.error(request, "Non puoi disattivare il tuo stesso utente.")
+                        return redirect("web:utente", pk=obj.pk)
+                    if obj == request.user and not form.cleaned_data["is_superuser"]:
+                        messages.error(request, "Non puoi togliere a te stesso il ruolo di amministratore.")
                         return redirect("web:utente", pk=obj.pk)
                     form.save()
                     if cambia_pw:

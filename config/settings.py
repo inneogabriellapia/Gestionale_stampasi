@@ -16,15 +16,33 @@ def _load_env_file():
     env_path = BASE_DIR / ".env"
     if not env_path.exists():
         return
+    lette = set()
     for line in env_path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        key = key.strip()
+        if key in lette:
+            # vale solo la prima riga: le altre si ignorano, ma lo si dice (es. due DB_ENGINE)
+            ENV_DOPPIE.append(key)
+            continue
+        lette.add(key)
+        os.environ.setdefault(key, value.strip().strip('"').strip("'"))
 
 
+ENV_DOPPIE = []          # chiavi scritte più volte nel .env (mostrate da "manage.py stato_sistema")
 _load_env_file()
+if ENV_DOPPIE:
+    import sys as _sys
+    print(f"ATTENZIONE: nel file .env ci sono righe doppie per {', '.join(sorted(set(ENV_DOPPIE)))}: "
+          "vale solo la PRIMA. Cancella le altre.", file=_sys.stderr)
+
+# Durante i test automatici non si usa mai l'archivio S3 vero (i test che servono usano un S3 finto)
+import sys as _sys
+if len(_sys.argv) > 1 and _sys.argv[1] == "test":
+    for _k in ("S3_ENDPOINT", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
+        os.environ[_k] = ""
 
 def _chiave_segreta():
     """Usa SECRET_KEY dal .env; altrimenti ne genera una casuale al primo avvio e la conserva in .secret_key."""
@@ -321,7 +339,7 @@ LOGGING = {
     },
 }
 
-VERSIONE_GESTIONALE = "59"     # serve a capire quale aggiornamento è installato (la manda anche la copia dai PC)
+VERSIONE_GESTIONALE = "60"     # serve a capire quale aggiornamento è installato (la manda anche la copia dai PC)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

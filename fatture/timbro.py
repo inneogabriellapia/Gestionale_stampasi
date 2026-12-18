@@ -78,10 +78,10 @@ def pdf_timbrato(fattura):
     buf.seek(0)
     sovrapposizione = PdfReader(buf).pages[0]
     scrittore = PdfWriter()
-    for i, pagina in enumerate(lettore.pages):
-        if i == 0:
-            pagina.merge_page(sovrapposizione)
+    for pagina in lettore.pages:
         scrittore.add_page(pagina)
+    # il timbro si applica alla pagina già nel PDF nuovo (pypdf 7 non permette di modificare quella letta)
+    scrittore.pages[0].merge_page(sovrapposizione)
     out = io.BytesIO()
     scrittore.write(out)
     return out.getvalue()

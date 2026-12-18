@@ -278,6 +278,8 @@
 
   /* ---------- invio automatico dei filtri ---------- */
   $$("form[data-auto] select").forEach(function (s) { s.addEventListener("change", function () { s.form.submit(); }); });
+  /* caselle e scelte delle impostazioni: si salvano appena cambiate, senza premere "Salva" */
+  $$("[data-salva-subito]").forEach(function (c) { c.addEventListener("change", function () { c.form.submit(); }); });
 
   /* ---------- controlla documento: mostra i campi giusti ---------- */
   var dest = $("#id_destinazione");

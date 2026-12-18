@@ -187,6 +187,21 @@ class Fattura(models.Model):
         totale = sum((x["importo"] for x in elenco), Decimal("0")).quantize(Decimal("0.01"))
         return elenco, totale
 
+    RE_TRASPORTO = r"(?i)trasport|spedizion|freight|shipping|carriage|delivery|dostawa|kurier|corriere|\bportes?\b|" \
+                   r"\b(?:fedex|ups|dhl|tnt|gls|brt|sda)\b"
+
+    def riepilogo(self):
+        """Riepilogo economico: merce senza IVA e senza trasporto, trasporto, IVA, totale.
+        Il trasporto sono le righe la cui descrizione (o codice) parla di trasporto/spedizione."""
+        import re as _re
+        parole = _re.compile(self.RE_TRASPORTO)
+        trasporto = sum((r.imponibile or Decimal("0") for r in self.righe.all()
+                         if parole.search(f"{r.descrizione} {r.codice_articolo}")), Decimal("0"))
+        trasporto = Decimal(trasporto).quantize(Decimal("0.01"))
+        imponibile = self.imponibile or Decimal("0")
+        return {"merce": imponibile - trasporto, "trasporto": trasporto, "imponibile": imponibile,
+                "iva": self.imposta or Decimal("0"), "totale": self.totale or Decimal("0")}
+
     @property
     def residuo(self):
         return self.totale - self.importo_pagato

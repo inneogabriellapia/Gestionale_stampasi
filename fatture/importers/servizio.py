@@ -237,7 +237,8 @@ def _importa_file(nome, dati, crea_commesse, destinazione, utente, fornitore, te
             if tipo in ("jpg", "png"):
                 return _importa_allegato(nome_breve, dati, h, tipo, crea_commesse)
             if tipo in ("xml", "p7m"):
-                return _importa_xml(nome_breve, dati, h, crea_commesse)
+                return _abbina_indirizzo(_importa_xml(nome_breve, dati, h, crea_commesse),
+                                         dati.decode("utf-8", errors="ignore"))
             return EsitoImport(nome_breve, "ignorato", "Tipo di file non gestito (sono accettati PDF, XML/P7M, JPG, PNG, ZIP)")
     except Exception as exc:  # l'errore su un file non deve bloccare gli altri
         log.exception("Importazione non riuscita: %s", nome_breve)
@@ -258,6 +259,22 @@ def _importa_pdf(nome, dati, h, crea_commesse, destinazione="auto", utente="", f
             completa_pagamento(esito.oggetto, testo)
     except Exception:
         log.exception("Controllo IVA UE / pagamento non riuscito: %s", nome)
+    return _abbina_indirizzo(esito, testo)
+
+
+def _abbina_indirizzo(esito, testo):
+    """Senza numero d'ordine: prova a collegare la commessa dall'indirizzo di consegna (vedi indirizzi.py)."""
+    from .indirizzi import abbina_per_indirizzo
+    if esito.stato in ("creato", "da_confermare") and isinstance(esito.oggetto, Fattura):
+        try:
+            with transaction.atomic():
+                commessa = abbina_per_indirizzo(esito.oggetto, testo)
+            if commessa is not None:
+                esito.stato = "da_confermare"
+                esito.avvisi = list(esito.avvisi or []) + [
+                    f"commessa {commessa.numero} collegata dall'indirizzo di consegna (nessun numero d'ordine)"]
+        except Exception:
+            log.exception("Collegamento commessa dall'indirizzo non riuscito: %s", esito.file)
     return esito
 
 
