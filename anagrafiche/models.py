@@ -153,15 +153,8 @@ class AccordoRebate(models.Model):
     fornitori = models.ManyToManyField(Fornitore, blank=True, related_name="accordi_rebate",
                                        help_text="Il fatturato di tutti questi fornitori si somma")
     nomi_nel_file = models.CharField("fornitori come scritti nel file", max_length=200, blank=True)
-    # valori scritti a mano nella "Previsione" (vuoto = calcolato dal gestionale); valgono solo per anno_manuale
-    fatturato_manuale = models.DecimalField("fatturato YTD scritto a mano", max_digits=14, decimal_places=2,
-                                            null=True, blank=True)
-    previsione_manuale = models.DecimalField("previsione al 31/12 scritta a mano", max_digits=14, decimal_places=2,
-                                             null=True, blank=True)
-    anno_manuale = models.PositiveIntegerField(null=True, blank=True)
-    # quando sono stati scritti: le fatture registrate dopo si sommano al valore scritto a mano
-    fatturato_manuale_il = models.DateTimeField(null=True, blank=True)
-    previsione_manuale_il = models.DateTimeField(null=True, blank=True)
+    # Fatturato YTD e Previsione si calcolano SEMPRE dalle fatture: un numero scritto nella pagina serve solo
+    # a provare (la pagina si ricalcola con quello) e non viene salvato
     note = models.TextField(blank=True)
     attivo = models.BooleanField(default=True)
 

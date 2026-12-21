@@ -52,19 +52,17 @@
     </div>
   </section>
 
-  <div class="section-title"><h2>Previsione</h2><span class="muted small">si ricalcola da sola mentre scrivi · fatturato dell'anno {{ oggi.year|stringformat:"d" }}</span></div>
+  <div class="section-title"><h2>Previsione</h2><span class="muted small">fatturato dell'anno {{ oggi.year|stringformat:"d" }} dalle fatture registrate · scrivi un numero per fare una prova: si ricalcola tutto, ma non viene salvato</span></div>
   <section class="card"><div class="card-b">
     <div class="previsione" id="previsione">
       <div class="k">Fatturato YTD</div>
       <div class="v"><input name="fatturato_manuale" value="{{ valori.fatturato_manuale }}" inputmode="decimal" data-ricalcola
           placeholder="{{ previsione.fatturato_calcolato|default:'calcolato dalle fatture' }}" aria-label="Fatturato YTD">
-        <span class="muted small" style="font-weight:400">dalle fatture: <span data-campo="fatturato_calcolato">{{ previsione.fatturato_calcolato|default:"—" }}</span> · vuoto = questo</span>
-        <span class="small" style="display:block;font-weight:400" data-campo="aggiunta_fatturato">{{ previsione.aggiunta_fatturato }}</span></div>
+        <span class="muted small" style="font-weight:400">dalle fatture: <span data-campo="fatturato_calcolato">{{ previsione.fatturato_calcolato|default:"—" }}</span> · vuoto = questo</span></div>
       <div class="k">Previsione fatturato al 31/12</div>
       <div class="v"><input name="previsione_manuale" value="{{ valori.previsione_manuale }}" inputmode="decimal" data-ricalcola
           placeholder="{{ previsione.previsione_calcolata|default:'' }}" aria-label="Previsione fatturato al 31/12">
-        <span class="muted small" style="font-weight:400">calcolata: <span data-campo="previsione_calcolata">{{ previsione.previsione_calcolata|default:"—" }}</span> · vuoto = questa</span>
-        <span class="small" style="display:block;font-weight:400" data-campo="aggiunta_previsione">{{ previsione.aggiunta_previsione }}</span></div>
+        <span class="muted small" style="font-weight:400">calcolata: <span data-campo="previsione_calcolata">{{ previsione.previsione_calcolata|default:"—" }}</span> · vuoto = questa</span></div>
       <div class="k">Rebate previsto</div>
       <div class="v forte" data-campo="rebate_previsto">{{ previsione.rebate_previsto|default:"—" }}</div>
       <div class="k">Soglia successiva</div>

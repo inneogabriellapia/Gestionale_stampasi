@@ -187,7 +187,7 @@ PAGINE = {
         "passi": [
             "Carica il file Excel dei rebate con \"Importa da Excel\" (colonne FORNITORE, SOGLIA FATTURATO, PREMIO, APPLICAZIONE). I fornitori che non ci sono vengono registrati.",
             "Clicca l'icona di un fornitore: la tabella ha la soglia di fatturato (da – a), il premio e l'applicazione; sotto c'è la Previsione.",
-            "Il fatturato YTD è l'imponibile delle fatture ricevute dal 1° gennaio, senza trasporto, spese di incasso e SIAE, meno le note di credito. Puoi scriverne uno a mano (vuoto = quello calcolato): da quel momento le fatture registrate dopo gli si sommano da sole, e così anche alla previsione scritta a mano.",
+            "Il fatturato YTD è l'imponibile delle fatture ricevute dal 1° gennaio, senza trasporto, spese di incasso e SIAE, meno le note di credito. Si calcola sempre dalle fatture: ogni fattura registrata (anche quelle future) lo aggiorna da sola. Se scrivi un numero nel campo, la pagina ricalcola previsione e rebate con quello, come prova: non viene salvato.",
             "Previsione al 31/12 = fatturato YTD × giorni dell'anno ÷ giorno di oggi. Soglia successiva = la prima sopra la previsione. Fatturato per raggiungerla = soglia − fatturato YTD.",
         ],
         "consigli": ["Quando un fornitore arriva vicino alla soglia (80% di serie, si cambia in fondo alla pagina) compare un avviso nel Cruscotto.",

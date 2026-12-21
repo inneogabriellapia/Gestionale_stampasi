@@ -2046,15 +2046,6 @@ class RebateTest(TestCase):
         self.assertEqual(s.rebate_soglia_successiva, Decimal("2000.00"))        # 2% di 100.000
         self.assertTrue(s.vicino)                                               # 85% della soglia
         self.assertEqual(s.messaggio, "Mancano 15.000 € per sbloccare il premio 2% con Anda Present")
-        # i valori scritti a mano valgono solo per il loro anno
-        anda.fatturato_manuale, anda.anno_manuale = Decimal("150000"), 2025
-        anda.save()
-        self.assertEqual(stato_accordo(anda, oggi=date(2026, 12, 9)).fatturato, Decimal("85000.00"))
-        anda.anno_manuale = 2026
-        anda.save()
-        self.assertEqual(stato_accordo(anda, oggi=date(2026, 12, 9)).fatturato, Decimal("150000"))
-        anda.fatturato_manuale = None
-        anda.save()
         # Cruscotto e pagina Rebate
         oggi = date.today()
         self._fattura(self.anda, [("Penne", 85000)], data=oggi)
@@ -2105,7 +2096,7 @@ class RebateTest(TestCase):
         self.assertRedirects(r, reverse("web:rebate_fornitore", args=[acc.pk]))
         acc.refresh_from_db()
         self.assertEqual([s.soglia for s in acc.scaglioni.all()], [Decimal("0"), Decimal("200000"), Decimal("400000")])
-        self.assertEqual((acc.fatturato_manuale, acc.anno_manuale, acc.note), (Decimal("131804.94"), date.today().year, "da rinegoziare"))
+        self.assertEqual(acc.note, "da rinegoziare")
         # nuovo rebate con un fornitore che non c'è: viene registrato
         r = self.client.post(reverse("web:rebate_nuovo"), {"nome": "Fornitore Mai Visto", "riga_da": ["0"], "riga_a": [""],
                                                          "riga_premio": ["1,5"], "riga_applicazione": ["totale"]})
@@ -2120,40 +2111,32 @@ class RebateTest(TestCase):
         self.client.post(reverse("web:rebate_elimina", args=[nuovo.pk]))
         self.assertFalse(AccordoRebate.objects.filter(pk=nuovo.pk).exists())
 
-    def test_scritto_a_mano_poi_le_fatture_si_sommano(self):
+    def test_fatturato_sempre_dalle_fatture(self):
         from anagrafiche.models import AccordoRebate, ScaglioneRebate
         from anagrafiche.rebate import stati, stato_accordo
         oggi = date.today()
         acc = AccordoRebate.objects.create(nome="Silan")
         acc.fornitori.add(self.silan)
         ScaglioneRebate.objects.create(accordo=acc, soglia=Decimal("0"), percentuale=Decimal("2"))
-        self._fattura(self.silan, [("Penne", Decimal("1000"))], data=oggi)            # registrata PRIMA
+        self._fattura(self.silan, [("Penne", Decimal("1000"))], data=oggi)            # già registrata
         dati = {"pk": acc.pk, "nome": "Silan", "fornitore": [self.silan.pk], "riga_da": ["0"], "riga_a": [""],
                 "riga_premio": ["2"], "riga_applicazione": ["totale"],
-                "fatturato_manuale": "100.000", "previsione_manuale": "120.000", "note": ""}
+                "fatturato_manuale": "100.000", "previsione_manuale": "", "note": ""}
+        # un numero scritto a mano ricalcola la pagina (prova)...
+        j = self.client.post(reverse("web:rebate_calcola"), dati).json()
+        self.assertEqual(j["fatturato"], "100.000,00 €")
+        # ...ma salvando non resta: il Fatturato YTD è sempre quello delle fatture
         self.client.post(reverse("web:rebate_fornitore", args=[acc.pk]), dati)
-        acc.refresh_from_db()
-        s = stato_accordo(acc, oggi)
-        self.assertEqual((s.fatturato, s.previsione, s.rebate_previsto),
-                         (Decimal("100000"), Decimal("120000"), Decimal("2400.00")))  # la fattura di prima non conta
-        # fatture registrate DOPO: si sommano al valore scritto a mano (le note di credito tolgono)
+        self.assertEqual(stato_accordo(AccordoRebate.objects.get(pk=acc.pk), oggi).fatturato, Decimal("1000.00"))
+        self.assertNotContains(self.client.get(reverse("web:rebate_fornitore", args=[acc.pk])), 'value="100.000"')
+        # ogni fattura registrata dopo aggiorna fatturato e rebate (trasporto escluso, note di credito tolgono)
         self._fattura(self.silan, [("Shopper", Decimal("5000")), ("Spese di trasporto", Decimal("80"))], data=oggi)
         self._fattura(self.silan, [("Reso", Decimal("500"))], data=oggi, tipo="TD04")
         s = stato_accordo(acc, oggi)
-        self.assertEqual((s.aggiunta_fatturato, s.fatturato, s.previsione, s.rebate_previsto),
-                         (Decimal("4500.00"), Decimal("104500.00"), Decimal("124500.00"), Decimal("2490.00")))
-        self.assertEqual(next(x for x in stati(oggi) if x.accordo == acc).rebate_previsto, Decimal("2490.00"))
+        self.assertEqual(s.fatturato, Decimal("5500.00"))
+        self.assertEqual(next(x for x in stati(oggi) if x.accordo == acc).fatturato, Decimal("5500.00"))
         r = self.client.get(reverse("web:rebate_fornitore", args=[acc.pk]))
-        self.assertContains(r, "4.500,00 € di fatture registrate dopo")
-        # risalvare senza cambiare i numeri non azzera le fatture sommate
-        self.client.post(reverse("web:rebate_fornitore", args=[acc.pk]), {**dati, "note": "ok"})
-        self.assertEqual(stato_accordo(AccordoRebate.objects.get(pk=acc.pk), oggi).fatturato, Decimal("104500.00"))
-        # scrivere un numero nuovo: è la nuova base, si riparte da lì
-        self.client.post(reverse("web:rebate_fornitore", args=[acc.pk]), {**dati, "fatturato_manuale": "110.000"})
-        s = stato_accordo(AccordoRebate.objects.get(pk=acc.pk), oggi)
-        self.assertEqual((s.fatturato, s.previsione), (Decimal("110000"), Decimal("124500.00")))
-        j = self.client.post(reverse("web:rebate_calcola"), {**dati, "fatturato_manuale": "110.000"}).json()
-        self.assertEqual(j["previsione"], "124.500,00 €")
+        self.assertContains(r, "5.500,00 €")
 
 
 class CondizioniFornitoriTest(TestCase):

@@ -290,15 +290,12 @@ ZERO = Decimal("0")
 CENT = Decimal("0.01")
 
 
-def fatturati_fornitori(anno, fornitori_ids=None, registrate_dopo=None):
-    """{fornitore: fatturato per il rebate dell'anno} con una sola lettura delle righe (senza trasporto e spese).
-    registrate_dopo: solo le fatture registrate nel gestionale dopo quel momento."""
+def fatturati_fornitori(anno, fornitori_ids=None):
+    """{fornitore: fatturato per il rebate dell'anno} con una sola lettura delle righe (senza trasporto e spese)."""
     from fatture.models import Fattura, RigaFattura
     filtro = {"fattura__direzione": "passiva", "fattura__data__year": anno}
     if fornitori_ids is not None:
         filtro["fattura__fornitore_id__in"] = list(fornitori_ids)
-    if registrate_dopo is not None:
-        filtro["fattura__creato_il__gt"] = registrate_dopo
     out = {}
     for forn, tipo, imp, descr, cod in RigaFattura.objects.filter(**filtro).values_list(
             "fattura__fornitore_id", "fattura__tipo_documento", "imponibile", "descrizione",
@@ -309,8 +306,6 @@ def fatturati_fornitori(anno, fornitori_ids=None, registrate_dopo=None):
     senza = Fattura.objects.filter(direzione="passiva", data__year=anno, righe__isnull=True)
     if fornitori_ids is not None:
         senza = senza.filter(fornitore_id__in=list(fornitori_ids))
-    if registrate_dopo is not None:
-        senza = senza.filter(creato_il__gt=registrate_dopo)
     for forn, tipo, imp in senza.values_list("fornitore_id", "tipo_documento", "imponibile"):
         out[forn] = out.get(forn, ZERO) + (imp or 0) * (-1 if tipo == "TD04" else 1)
     return {k: v.quantize(CENT) for k, v in out.items()}
@@ -370,9 +365,9 @@ class StatoRebate:
     righe: list
     fornitori: list
     fatturato_calcolato: Decimal
-    fatturato: Decimal                       # Fatturato YTD (scritto a mano o calcolato)
+    fatturato: Decimal                       # Fatturato YTD (dalle fatture, o il numero di prova scritto)
     previsione_calcolata: Decimal
-    previsione: Decimal                      # Previsione fatturato al 31/12 (scritta a mano o calcolata)
+    previsione: Decimal                      # Previsione fatturato al 31/12 (calcolata, o il numero di prova)
     rebate_previsto: Decimal
     soglia_successiva: Optional[Decimal]
     rebate_soglia_successiva: Optional[Decimal]
@@ -382,8 +377,6 @@ class StatoRebate:
     vicino: bool
     fatturato_a_mano: bool = False
     previsione_a_mano: bool = False
-    aggiunta_fatturato: Decimal = ZERO       # fatture registrate dopo aver scritto a mano il Fatturato YTD
-    aggiunta_previsione: Decimal = ZERO      # fatture registrate dopo aver scritto a mano la Previsione
 
     @property
     def nome(self):
@@ -404,17 +397,12 @@ def soglia_vicino():
 
 
 def calcola_stato(accordo, righe, fornitori, fatturato_calcolato, oggi, vicino_da,
-                  fatturato_manuale=None, previsione_manuale=None, aggiunte=(ZERO, ZERO)):
+                  fatturato_manuale=None, previsione_manuale=None):
     """La Previsione di una scheda (anche con dati non ancora salvati: la pagina la ricalcola mentre si scrive).
-    Un valore scritto a mano è la base: le fatture registrate dopo (aggiunte) gli si sommano."""
-    agg_f, agg_p = aggiunte
-    if fatturato_manuale is None:
-        agg_f = ZERO
-    if previsione_manuale is None:
-        agg_p = ZERO
-    fatturato = fatturato_manuale + agg_f if fatturato_manuale is not None else fatturato_calcolato
+    fatturato_manuale / previsione_manuale: i numeri di prova scritti nella pagina (non salvati)."""
+    fatturato = fatturato_manuale if fatturato_manuale is not None else fatturato_calcolato
     previsione_calcolata = previsione_al_31_12(fatturato, oggi)
-    previsione = previsione_manuale + agg_p if previsione_manuale is not None else previsione_calcolata
+    previsione = previsione_manuale if previsione_manuale is not None else previsione_calcolata
     soglie = sorted({r.soglia for r in righe if r.soglia > previsione})
     soglia = soglie[0] if soglie else None
     mancante = (soglia - fatturato) if soglia is not None else None
@@ -427,31 +415,7 @@ def calcola_stato(accordo, righe, fornitori, fatturato_calcolato, oggi, vicino_d
         rebate_soglia_successiva=premio(righe, soglia) if soglia is not None else None,
         mancante=mancante, premio_soglia=premio_soglia, avanzamento=min(avanzamento, 100),
         vicino=bool(soglia is not None and fornitori and avanzamento >= vicino_da),
-        fatturato_a_mano=fatturato_manuale is not None, previsione_a_mano=previsione_manuale is not None,
-        aggiunta_fatturato=agg_f, aggiunta_previsione=agg_p)
-
-
-def valori_manuali(accordo, anno):
-    """I valori scritti a mano valgono solo per l'anno in cui sono stati scritti."""
-    if accordo.anno_manuale != anno:
-        return None, None
-    return accordo.fatturato_manuale, accordo.previsione_manuale
-
-
-def aggiunte(accordo, fornitori, anno, fatturato_manuale=None, previsione_manuale=None):
-    """(al fatturato, alla previsione): le fatture registrate dopo che i valori sono stati scritti a mano.
-    Un valore appena cambiato nella pagina (diverso da quello salvato) riparte da adesso: niente da aggiungere."""
-    if accordo is None or accordo.pk is None or not fornitori or accordo.anno_manuale != anno:
-        return ZERO, ZERO
-    ids = [f.pk for f in fornitori]
-    out = []
-    for scritto, salvato, quando in ((fatturato_manuale, accordo.fatturato_manuale, accordo.fatturato_manuale_il),
-                                     (previsione_manuale, accordo.previsione_manuale, accordo.previsione_manuale_il)):
-        if scritto is None or quando is None or salvato is None or scritto != salvato:
-            out.append(ZERO)
-        else:
-            out.append(sum(fatturati_fornitori(anno, ids, registrate_dopo=quando).values(), ZERO).quantize(CENT))
-    return tuple(out)
+        fatturato_a_mano=fatturato_manuale is not None, previsione_a_mano=previsione_manuale is not None)
 
 
 def stato_accordo(accordo, oggi=None, vicino_da=None, fatturati=None):
@@ -461,9 +425,7 @@ def stato_accordo(accordo, oggi=None, vicino_da=None, fatturati=None):
     if fatturati is None:
         fatturati = fatturati_fornitori(oggi.year, [f.pk for f in fornitori]) if fornitori else {}
     calcolato = sum((fatturati.get(f.pk, ZERO) for f in fornitori), ZERO)
-    f_man, p_man = valori_manuali(accordo, oggi.year)
-    return calcola_stato(accordo, list(accordo.scaglioni.all()), fornitori, calcolato, oggi, vicino_da, f_man, p_man,
-                         aggiunte(accordo, fornitori, oggi.year, f_man, p_man))
+    return calcola_stato(accordo, list(accordo.scaglioni.all()), fornitori, calcolato, oggi, vicino_da)
 
 
 def stati(oggi=None):

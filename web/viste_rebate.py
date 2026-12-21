@@ -8,7 +8,6 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from anagrafiche import rebate as servizio
@@ -140,17 +139,7 @@ def _previsione_json(stato):
         else "Ultima soglia raggiunta",
         "rebate_soglia_successiva": _euro(stato.rebate_soglia_successiva),
         "mancante": _euro(stato.mancante),
-        "aggiunta_fatturato": _aggiunta(stato.aggiunta_fatturato, stato.fatturato) if stato.fatturato_a_mano else "",
-        "aggiunta_previsione": _aggiunta(stato.aggiunta_previsione, stato.previsione)
-        if stato.previsione_a_mano else "",
     }
-
-
-def _aggiunta(importo, totale):
-    """Sotto un valore scritto a mano: le fatture registrate dopo che gli si sono sommate."""
-    if not importo:
-        return "le fatture registrate da adesso in poi si sommano"
-    return f"+ {_euro(importo)} di fatture registrate dopo = {_euro(totale)}"
 
 
 @login_required
@@ -178,21 +167,6 @@ def rebate_fornitore(request, pk=None):
             acc = acc or AccordoRebate()
             acc.nome = dati["nome"][:150]
             acc.note = dati["note"]
-            adesso = timezone.now()
-            prima = (acc.fatturato_manuale, acc.previsione_manuale) if acc.anno_manuale == oggi.year else (None, None)
-            # un valore scritto a mano cambiato riparte da adesso: si sommano le fatture registrate da qui in poi
-            if dati["fatturato_manuale"] is None:
-                acc.fatturato_manuale_il = None
-            elif dati["fatturato_manuale"] != prima[0] or acc.fatturato_manuale_il is None:
-                acc.fatturato_manuale_il = adesso
-            if dati["previsione_manuale"] is None:
-                acc.previsione_manuale_il = None
-            elif dati["previsione_manuale"] != prima[1] or acc.previsione_manuale_il is None:
-                acc.previsione_manuale_il = adesso
-            acc.fatturato_manuale = dati["fatturato_manuale"]
-            acc.previsione_manuale = dati["previsione_manuale"]
-            acc.anno_manuale = oggi.year if (dati["fatturato_manuale"] is not None
-                                             or dati["previsione_manuale"] is not None) else None
             acc.save()
             if nuovo_accordo and not dati["fornitori_ids"] and not dati["aggiungi"]:
                 dati["aggiungi"] = dati["nome"]             # nuovo rebate: il fornitore è quello del nome
@@ -222,9 +196,8 @@ def _mostra(request, acc, oggi, dati_post=None):
         righe = [{"da": _numero_campo(r.soglia), "a": _numero_campo(r.soglia_fino),
                   "premio": _numero_campo(r.importo_fisso if r.applicazione == "fisso" else r.percentuale),
                   "applicazione": r.applicazione} for r in (acc.scaglioni.all() if acc else [])]
-        f_man, p_man = servizio.valori_manuali(acc, oggi.year) if acc else (None, None)
-        valori = {"nome": acc.nome if acc else "", "fatturato_manuale": _numero_campo(f_man),
-                  "previsione_manuale": _numero_campo(p_man), "note": acc.note if acc else ""}
+        valori = {"nome": acc.nome if acc else "", "fatturato_manuale": "", "previsione_manuale": "",
+                  "note": acc.note if acc else ""}
     if not righe:
         righe = [{"da": "", "a": "", "premio": "", "applicazione": "totale"}]
     return render(request, "web/rebate_fornitore.html", {
@@ -252,9 +225,7 @@ def rebate_calcola(request):
     fatturati = servizio.fatturati_fornitori(oggi.year, [f.pk for f in fornitori]) if fornitori else {}
     calcolato = sum((fatturati.get(f.pk, ZERO) for f in fornitori), ZERO)
     stato = servizio.calcola_stato(acc, dati["righe"], fornitori, calcolato, oggi, servizio.soglia_vicino(),
-                                   dati["fatturato_manuale"], dati["previsione_manuale"],
-                                   servizio.aggiunte(acc, fornitori, oggi.year, dati["fatturato_manuale"],
-                                                     dati["previsione_manuale"]))
+                                   dati["fatturato_manuale"], dati["previsione_manuale"])
     return JsonResponse({"errori": [], **_previsione_json(stato)})
 
 
