@@ -4,7 +4,7 @@
 <div class="page-head">
   <div>
     <h1>{{ saluto }}{% if request.user.first_name %}, {{ request.user.first_name }}{% endif %}</h1>
-    <div class="sub">Ecco come va StampaSi · {{ oggi|date:"l j F Y" }}</div>
+    <div class="sub">Ecco come va StampaSi · {{ oggi|date:"l j F Y" }} · <span class="muted small" title="I numeri si ricalcolano da soli ogni due minuti">numeri delle {{ calcolato_alle|date:"H:i" }}</span> <a class="small" href="?aggiorna=1">aggiorna</a></div>
   </div>
   <div class="actions">
     <a class="btn btn-secondary" href="{% url 'web:margini' %}"><svg class="i"><use href="#i-chart"/></svg>Analisi margini</a>
@@ -16,7 +16,8 @@
   <a class="btn btn-ghost btn-sm" href="{% url 'web:rebate' %}">Vedi tutti i rebate</a></div><div class="card-b stack">
   {% for s in rebate_vicini %}<div class="callout warn"><svg class="i"><use href="#i-tag"/></svg>
     <span class="grow"><b>{{ s.messaggio }}</b>{% if s.fornitori %} ({% for f in s.fornitori %}{{ f.denominazione }}{% if not forloop.last %} + {% endif %}{% endfor %}){% endif %}.
-      <span class="small">Siete al {{ s.avanzamento }}% della soglia di € {{ s.prossimo.soglia|euro:0 }}{% if s.premio_prossimo %} · premio a quel livello circa € {{ s.premio_prossimo|euro:0 }}{% endif %}{% if s.raggiungibile %} · con questo ritmo ci arrivate entro fine anno{% endif %}.</span></span></div>{% endfor %}
+      <span class="small">Siete al {{ s.avanzamento }}% della soglia di € {{ s.soglia_successiva|euro:0 }} · rebate a quella soglia € {{ s.rebate_soglia_successiva|euro:0 }} (previsto oggi € {{ s.rebate_previsto|euro:0 }}).</span>
+      <a class="small" href="{% url 'web:rebate_fornitore' s.accordo.pk %}">Apri</a></span></div>{% endfor %}
 </div></section>
 {% endif %}
 

@@ -6,9 +6,10 @@ SEZIONE_PER_VISTA = {
     "fascicolo": "timbrate", "commesse": "commesse", "commessa": "commesse", "margini": "margini",
     "matching": "matching", "rete": "rete", "utenti": "utenti", "utente": "utenti", "utente_nuovo": "utenti",
     "cerca": "cerca", "fattura": "ricevute", "onedrive": "onedrive", "archivio": "archivio", "importa_onedrive": "importa_onedrive", "importa_vendite": "importa_vendite",
-    "importa_catalogo": "prodotti", "aiuto": "aiuto", "rebate": "rebate", "importa_condizioni": "rebate",
+    "importa_catalogo": "prodotti", "aiuto": "aiuto", "rebate": "rebate", "rebate_nuovo": "rebate", "rebate_fornitore": "rebate", "importa_rebate": "rebate",
+    "trasporti": "trasporti",
 }
-SEZIONE_PER_SCHEDA = {"computer": "rete", "rebate": "rebate"}
+SEZIONE_PER_SCHEDA = {"computer": "rete"}
 
 
 def globale(request):

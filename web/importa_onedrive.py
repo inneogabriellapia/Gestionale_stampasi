@@ -169,10 +169,16 @@ def _file_della_cartella(base: Path, nome_cartella):
             yield p, p.relative_to(base).as_posix(), st.st_size, st.st_mtime
 
 
+# la lettura che sta girando adesso in questo server (None = nessuna)
+_VIVA = {"pk": None}
+
+
 def in_corso():
+    # una lettura ferma da 15 minuti è rimasta aperta da un server spento: si chiude. Quella che gira davvero in
+    # questo server no, anche se un passaggio lungo (es. il matching dopo tante fatture nuove) non la aggiorna
     limite = timezone.now() - timedelta(minutes=15)
-    ImportazioneOneDrive.objects.filter(stato__in=["in_corso", "richiesta_stop"], aggiornata_il__lt=limite).update(
-        stato="fermata", finita_il=timezone.now())
+    ImportazioneOneDrive.objects.filter(stato__in=["in_corso", "richiesta_stop"], aggiornata_il__lt=limite).exclude(
+        pk=_VIVA["pk"] or 0).update(stato="fermata", finita_il=timezone.now())
     return ImportazioneOneDrive.objects.filter(stato__in=["in_corso", "richiesta_stop"]).first()
 
 
@@ -410,11 +416,19 @@ class _Estrattore:
 
 
 def _esegui(pk, thread=True):
-    from fatture.importers.servizio import importa_file
-
     if thread:
         close_old_connections()
     imp = ImportazioneOneDrive.objects.get(pk=pk)
+    _VIVA["pk"] = pk
+    try:
+        _esegui_lettura(imp, thread)
+    finally:
+        _VIVA["pk"] = None
+
+
+def _esegui_lettura(imp, thread):
+    from fatture.importers.servizio import importa_file
+
     _STOP.clear()
     base = radice()
     messaggi = []

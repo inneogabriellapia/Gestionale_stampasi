@@ -21,7 +21,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from anagrafiche.models import AccordoRebate, Azienda, Cliente, Fornitore, ScaglioneRebate
+from anagrafiche.models import Azienda, Cliente, Fornitore
 from fatture.models import Fattura, RigaFattura
 from ordini.models import OrdineCliente, OrdineFornitore, RigaOrdineCliente, RigaOrdineFornitore
 from prodotti.models import Categoria, CodiceFornitore, Prodotto, RegolaMatching
@@ -188,12 +188,6 @@ SCHEDE = {s.chiave: s for s in [
            righe=Riga(CodiceFornitore, ["fornitore", "codice_fornitore", "descrizione_fornitore", "stato"], fk="prodotto",
                       extra=0, titolo="Codici dei fornitori collegati"),
            dopo_salvataggio=_dopo_codice),
-    Scheda("rebate", AccordoRebate, "accordo rebate",
-           ["nome", "anno", "fornitori", "calcolo", "applicazione", "fatturato_base", "rettifica", "note", "attivo"],
-           ["nome", "anno", "calcolo", "attivo"], ["nome", "nomi_nel_file"], solo_staff=True,
-           righe=Riga(ScaglioneRebate, ["soglia", "soglia_fino", "percentuale", "importo_fisso", "premio", "note"],
-                      fk="accordo", titolo="Livelli del premio"),
-           dettaglio=lambda o: reverse("web:rebate") + f"?anno={o.anno}"),
     Scheda("categorie", Categoria, "categoria", ["nome", "padre", "descrizione"], ["nome", "padre"], ["nome"]),
     Scheda("regole", RegolaMatching, "regola di matching",
            ["priorita", "fornitore", "campo", "espressione", "prodotto", "categoria", "attiva"],
@@ -313,8 +307,6 @@ def elenco(request, chiave):
         qs = qs.filter(note__startswith="Creato automaticamente").order_by("-pk")    # creati dal programma
     if s.chiave == "azienda":
         return redirect("web:scheda_modifica", chiave="azienda", pk=Azienda.corrente().pk)
-    if s.chiave == "rebate":
-        return redirect("web:rebate")
     pagina = Paginator(qs, 50).get_page(request.GET.get("pagina"))
     righe = [(o, [_valore(o, c) for c in s.colonne]) for o in pagina]
     intestazioni = [s.modello._meta.get_field(c).verbose_name.capitalize() for c in s.colonne]
@@ -377,7 +369,7 @@ def modifica(request, chiave, pk=None):
     if s.chiave == "fornitori" and obj is not None:
         from anagrafiche.rebate import stato_accordo
         extra["rebate_fornitore"] = [stato_accordo(a) for a in obj.accordi_rebate.filter(attivo=True)
-                                     .order_by("-anno", "nome").prefetch_related("fornitori", "scaglioni")[:6]]
+                                     .prefetch_related("fornitori", "scaglioni")[:6]] if request.user.is_staff else []
     return render(request, "web/scheda_modifica.html", {"s": s, "obj": obj, "form": form, "righe": righe,
                                                         "sezione_forzata": sezione, **extra})
 

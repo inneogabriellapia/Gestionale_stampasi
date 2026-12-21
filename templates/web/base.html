@@ -51,7 +51,9 @@
         <svg class="i"><use href="#i-link"/></svg><span class="sb-text">Matching codici</span>
         {% if n_codici %}<span class="sb-badge">{{ n_codici }}</span>{% endif %}</a>
       {% if request.user.is_staff %}<a class="sb-link {% if sez == 'rebate' %}active{% endif %}" href="{% url 'web:rebate' %}" title="Rebate">
-        <svg class="i"><use href="#i-tag"/></svg><span class="sb-text">Rebate</span></a>{% endif %}
+        <svg class="i"><use href="#i-tag"/></svg><span class="sb-text">Rebate</span></a>
+      <a class="sb-link {% if sez == 'trasporti' %}active{% endif %}" href="{% url 'web:trasporti' %}" title="Regole trasporti">
+        <svg class="i"><use href="#i-truck"/></svg><span class="sb-text">Regole trasporti</span></a>{% endif %}
 
       <div class="sb-label">Archivi</div>
       <a class="sb-link {% if sez == 'clienti' %}active{% endif %}" href="{% url 'web:scheda_elenco' 'clienti' %}" title="Clienti">

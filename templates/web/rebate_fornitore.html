@@ -1,0 +1,98 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}{% if acc %}Rebate {{ acc.nome }}{% else %}Nuovo rebate{% endif %}{% endblock %}
+{% block contenuto %}
+<div class="breadcrumb"><a href="{% url 'web:rebate' %}">Rebate</a><span>/</span><span>{% if acc %}{{ acc.nome }}{% else %}Nuovo fornitore{% endif %}</span></div>
+
+<form method="post" id="scheda-rebate" data-calcola-url="{% url 'web:rebate_calcola' %}">{% csrf_token %}
+  <input type="hidden" name="pk" value="{{ acc.pk|default:'' }}">
+  <div class="page-head">
+    <div style="flex:1;max-width:520px"><label class="field" style="margin:0"><span class="lbl">Fornitore</span>
+      <input name="nome" value="{{ valori.nome }}" required maxlength="150" placeholder="es. PF Concept" style="font-size:20px;font-weight:650"></label></div>
+    <div class="actions"><button class="btn btn-primary"><svg class="i"><use href="#i-check"/></svg>Salva</button></div>
+  </div>
+
+  <section class="card"><div class="card-b">
+    <div class="kpi-label" style="margin-bottom:8px">Fornitori collegati (il loro fatturato si somma)</div>
+    {% for f in acc.fornitori.all %}<label class="chip-fornitore"><input type="checkbox" name="fornitore" value="{{ f.pk }}" checked data-ricalcola>
+      <a href="{% url 'web:scheda_modifica' 'fornitori' f.pk %}">{{ f.denominazione }}</a></label>{% empty %}
+      <span class="muted small">{% if acc %}Nessun fornitore collegato: aggiungilo qui sotto.{% else %}Il fornitore del nome viene collegato da solo (se non c'è, viene registrato).{% endif %}</span>{% endfor %}
+    <div style="display:flex;gap:8px;align-items:center;margin-top:6px;max-width:520px">
+      <input name="aggiungi_fornitore" list="elenco-fornitori" placeholder="Aggiungi un fornitore (se è nuovo viene registrato)" data-ricalcola>
+      <datalist id="elenco-fornitori">{% for n in tutti_fornitori %}<option value="{{ n }}">{% endfor %}</datalist>
+    </div>
+  </div></section>
+
+  <section class="card card-flush" style="margin-top:16px">
+    <div class="card-h" style="padding-bottom:12px"><h2>Soglie e premi</h2>
+      <button type="button" class="btn btn-secondary btn-sm" data-aggiungi-riga><svg class="i i-sm"><use href="#i-plus"/></svg>Aggiungi riga</button></div>
+    <div class="table-wrap"><table class="tbl tbl-modifica" id="righe-rebate">
+      <thead>
+        <tr><th colspan="2" class="th-gruppo">Soglia fatturato</th><th rowspan="2" style="width:170px">Premio</th>
+          <th rowspan="2" style="width:200px">Applicazione</th><th rowspan="2" style="width:44px"></th></tr>
+        <tr><th>da</th><th>a</th></tr>
+      </thead>
+      <tbody>{% for r in righe %}
+        <tr>
+          <td><input name="riga_da" value="{{ r.da }}" inputmode="decimal" placeholder="0" aria-label="Da (€)" data-ricalcola></td>
+          <td><input name="riga_a" value="{{ r.a }}" inputmode="decimal" placeholder="oltre" aria-label="A (€)" data-ricalcola></td>
+          <td><div class="premio-campo"><input name="riga_premio" value="{{ r.premio }}" inputmode="decimal" aria-label="Premio" data-ricalcola>
+            <span data-unita>{% if r.applicazione == "fisso" %}€{% else %}%{% endif %}</span></div></td>
+          <td><select name="riga_applicazione" aria-label="Applicazione" data-ricalcola>{% for k, t in applicazioni %}
+            <option value="{{ k }}" {% if k == r.applicazione %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></td>
+          <td><button type="button" class="btn btn-ghost btn-sm" data-togli-riga title="Togli la riga" aria-label="Togli la riga"><svg class="i i-sm"><use href="#i-trash"/></svg></button></td>
+        </tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <div class="card-b muted small" style="padding-top:10px">
+      <b>Sul totale</b>: la % dell'ultima soglia raggiunta su tutto il fatturato ·
+      <b>Per scaglioni</b>: ogni fascia con la sua % ·
+      <b>Sulla crescita</b>: a fasce dalla prima soglia (il fatturato dell'anno prima), quindi conta solo la crescita ·
+      <b>Premio fisso</b>: l'importo in € dell'ultima soglia raggiunta (non si sommano).
+      Righe con applicazioni diverse (es. Loyalty fisso + Growth sulla crescita) si sommano.
+    </div>
+  </section>
+
+  <div class="section-title"><h2>Previsione</h2><span class="muted small">si ricalcola da sola mentre scrivi · fatturato dell'anno {{ oggi.year|stringformat:"d" }}</span></div>
+  <section class="card"><div class="card-b">
+    <div class="previsione" id="previsione">
+      <div class="k">Fatturato YTD</div>
+      <div class="v"><input name="fatturato_manuale" value="{{ valori.fatturato_manuale }}" inputmode="decimal" data-ricalcola
+          placeholder="{{ previsione.fatturato_calcolato|default:'calcolato dalle fatture' }}" aria-label="Fatturato YTD">
+        <span class="muted small" style="font-weight:400">dalle fatture: <span data-campo="fatturato_calcolato">{{ previsione.fatturato_calcolato|default:"—" }}</span> · vuoto = questo</span></div>
+      <div class="k">Previsione fatturato al 31/12</div>
+      <div class="v"><input name="previsione_manuale" value="{{ valori.previsione_manuale }}" inputmode="decimal" data-ricalcola
+          placeholder="{{ previsione.previsione_calcolata|default:'' }}" aria-label="Previsione fatturato al 31/12">
+        <span class="muted small" style="font-weight:400">calcolata: <span data-campo="previsione_calcolata">{{ previsione.previsione_calcolata|default:"—" }}</span> · vuoto = questa</span></div>
+      <div class="k">Rebate previsto</div>
+      <div class="v forte" data-campo="rebate_previsto">{{ previsione.rebate_previsto|default:"—" }}</div>
+      <div class="k">Soglia successiva</div>
+      <div class="v" data-campo="soglia_successiva">{{ previsione.soglia_successiva|default:"—" }}</div>
+      <div class="k">Rebate raggiunta la soglia successiva</div>
+      <div class="v" data-campo="rebate_soglia_successiva">{{ previsione.rebate_soglia_successiva|default:"—" }}</div>
+      <div class="k">Fatturato per raggiungere la soglia successiva</div>
+      <div class="v" data-campo="mancante">{{ previsione.mancante|default:"—" }}</div>
+    </div>
+    <div class="callout warn" id="previsione-errori" style="margin-top:12px" hidden><svg class="i"><use href="#i-alert"/></svg><span></span></div>
+    <p class="muted small" style="margin:10px 0 0">Previsione = fatturato YTD × giorni dell'anno ÷ giorno di oggi. Soglia successiva = la prima sopra la previsione.
+      Fatturato per raggiungerla = soglia successiva − fatturato YTD. I valori scritti a mano valgono per il {{ oggi.year|stringformat:"d" }}.</p>
+  </div></section>
+
+  <section class="card" style="margin-top:16px"><div class="card-b">
+    <label class="field" style="margin:0"><span class="lbl">Note</span><textarea name="note" rows="3">{{ valori.note }}</textarea></label>
+    <div style="margin-top:12px"><button class="btn btn-primary"><svg class="i"><use href="#i-check"/></svg>Salva</button></div>
+  </div></section>
+</form>
+
+<template id="riga-rebate-nuova"><tr>
+  <td><input name="riga_da" inputmode="decimal" placeholder="0" aria-label="Da (€)" data-ricalcola></td>
+  <td><input name="riga_a" inputmode="decimal" placeholder="oltre" aria-label="A (€)" data-ricalcola></td>
+  <td><div class="premio-campo"><input name="riga_premio" inputmode="decimal" aria-label="Premio" data-ricalcola><span data-unita>%</span></div></td>
+  <td><select name="riga_applicazione" aria-label="Applicazione" data-ricalcola>{% for k, t in applicazioni %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></td>
+  <td><button type="button" class="btn btn-ghost btn-sm" data-togli-riga title="Togli la riga" aria-label="Togli la riga"><svg class="i i-sm"><use href="#i-trash"/></svg></button></td>
+</tr></template>
+
+{% if acc %}
+<form method="post" action="{% url 'web:rebate_elimina' acc.pk %}" style="margin-top:16px" data-conferma="Eliminare il rebate di {{ acc.nome }}? Il fornitore resta.">{% csrf_token %}
+  <button class="btn btn-danger btn-sm"><svg class="i i-sm"><use href="#i-trash"/></svg>Elimina questo rebate</button></form>
+{% endif %}
+{% endblock %}

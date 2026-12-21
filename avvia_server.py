@@ -50,6 +50,9 @@ if __name__ == "__main__":
 
     if controlli_fatture():
         print("  Fatture: controllo fornitori UE, scadenze e pagamenti sui documenti già letti (in sottofondo)")
+    from web.cruscotto import prepara_all_avvio
+
+    prepara_all_avvio()                     # il Cruscotto è già pronto alla prima apertura
     print("  OneDrive: aggiornamento automatico gestito dalla pagina \"Leggi da OneDrive\"")
     print("  Lascia aperta questa finestra: chiudendola il gestionale si ferma.\n")
     from waitress import serve

@@ -1,9 +1,11 @@
 """
-Rebate (premi dei fornitori) e condizioni generali di trasporto.
+Rebate (premi dei fornitori) e regole di trasporto.
 
-- importa_rebate(): legge il file Excel "Rebate" (FORNITORE | SOGLIA FATTURATO | PREMIO | APPLICAZIONE)
+- importa_rebate(): legge il file Excel "Rebate" (FORNITORE | SOGLIA FATTURATO | PREMIO | APPLICAZIONE): una scheda
+  per fornitore, con le righe una sotto l'altra come nel file; i fornitori che non ci sono vengono registrati
 - importa_condizioni(): legge il file Excel dei trasporti (Fornitore | Costo trasporto 1 | 2 | Porto Franco | Note...)
-- stato_accordo(): fatturato dell'anno, premio maturato, quanto manca al livello successivo e previsione al 31/12
+- stato_accordo(): la "Previsione" come nel foglio dell'ufficio: fatturato YTD, previsione al 31/12, rebate previsto,
+  soglia successiva, rebate alla soglia successiva e fatturato che manca per raggiungerla
 
 Il fatturato per il rebate è l'imponibile delle fatture ricevute dell'anno (le note di credito in meno), SENZA
 trasporto, spese di incasso/bancarie, contributo SIAE e i rebate/bonus degli anni prima: è la base usata nel file.
@@ -44,6 +46,26 @@ def numero(testo) -> Optional[Decimal]:
         return Decimal(m.group(0).replace(".", "").replace(",", "."))
     except InvalidOperation:
         return None
+
+
+def leggi_numero(testo) -> Optional[Decimal]:
+    """Un importo scritto a mano: '775.169' · '775169,50' · '775.169,50' · '775169.50' · '1,4%' · '€ 9.500'.
+    Vuoto -> None. Non è un numero -> ValueError."""
+    if testo is None:
+        return None
+    if isinstance(testo, (int, float, Decimal)):
+        return Decimal(str(testo))
+    t = re.sub(r"[\s€%]", "", str(testo)).replace("\u00a0", "")
+    if not t:
+        return None
+    if "," in t:
+        t = t.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", t):
+        t = t.replace(".", "")                      # 775.169 = settecentosettantacinquemila
+    try:
+        return Decimal(t)
+    except InvalidOperation:
+        raise ValueError(f"\"{testo}\" non è un numero")
 
 
 def euro(valore) -> str:
@@ -109,86 +131,104 @@ def _premio(testo):
     return p, f
 
 
-def _calcolo(applicazione):
-    a = (applicazione or "").lower()
+def _applicazione(testo):
+    """Il testo della colonna APPLICAZIONE -> totale | scaglioni | crescita | fisso."""
+    a = (testo or "").lower()
     if "fisso" in a:
         return "fisso"
     if "crescita" in a:
         return "crescita"
-    if "scaglion" in a and "chiarire" not in a:
-        return "scaglioni"
+    if "scaglion" in a:              # anche "Da chiarire: totale/scaglioni" (Camac): a scaglioni come nel foglio
+        return "scaglioni"           # Previsione; resta la nota "da chiarire"
     return "totale"
 
 
+def nome_fornitore(nome_accordo):
+    """'PF Concept - Loyalty' -> 'PF Concept' · 'Mid Ocean + Italian Distr. - Volume' -> 'Mid Ocean + Italian Distr.'"""
+    return re.sub(r"\s+", " ", nome_accordo.split(" - ")[0]).strip()
+
+
 def _nomi_fornitori(nome_accordo):
-    """'Mid Ocean + Italian Distr. - Volume' → ['Mid Ocean', 'Italian Distr.']"""
-    return [n.strip() for n in nome_accordo.split(" - ")[0].split("+") if n.strip()]
+    """'Mid Ocean + Italian Distr. - Volume' -> ['Mid Ocean', 'Italian Distr.']"""
+    return [n.strip() for n in nome_fornitore(nome_accordo).split("+") if n.strip()]
 
 
-def importa_rebate(nome_file, dati, anno=None):
-    """Crea o aggiorna gli accordi dal file Excel. Un accordo già presente (stesso nome e anno) ha i livelli
-    sostituiti; restano i fornitori collegati a mano e il fatturato aggiunto a mano.
-    -> {"creati", "aggiornati", "non_collegati": [nomi], "errori": [...]}"""
+def registra_fornitore(nome, origine="rebate"):
+    """Il fornitore con quel nome; se non c'è viene registrato (e compare nell'avviso dei fornitori nuovi).
+    -> (fornitore, creato)"""
+    f = trova_fornitore(nome)
+    if f is not None:
+        return f, False
+    return Fornitore.objects.create(
+        denominazione=nome.strip()[:200],
+        note=f"Creato automaticamente dall'importazione {'dei rebate' if origine == 'rebate' else 'dei trasporti'}"), True
+
+
+def importa_rebate(nome_file, dati):
+    """Crea o aggiorna una scheda rebate per fornitore. Le righe di una scheda già presente vengono sostituite da
+    quelle del file; restano i fornitori collegati a mano e i valori scritti a mano nella Previsione.
+    -> {"creati", "aggiornati", "fornitori_nuovi": [nomi], "errori": [...]}"""
     wb = _righe_excel(nome_file, dati)
     ws = next((w for w in wb.worksheets if "rebate" in w.title.lower()), wb.worksheets[0])
     righe = list(ws.iter_rows(values_only=True))
     intest = next((i for i, r in enumerate(righe) if r and str(r[0] or "").strip().upper().startswith("FORNITORE")), None)
     if intest is None:
         raise ValueError("Nel file non c'è la riga di intestazione FORNITORE | SOGLIA FATTURATO | PREMIO | APPLICAZIONE")
-    if anno is None:
-        trovato = re.search(r"20\d\d", f"{ws.title} {nome_file}")
-        anno = int(trovato.group(0)) if trovato else date.today().year
-    gruppi = {}
-    errori = []
+    gruppi, errori = {}, []
     for n, r in enumerate(righe[intest + 1:], start=intest + 2):
         if not r or not str(r[0] or "").strip():
             continue
-        nome = re.sub(r"\s+", " ", str(r[0]).strip())
+        nome_riga = re.sub(r"\s+", " ", str(r[0]).strip())
         da, fino = _soglie(r[1] if len(r) > 1 else "")
         perc, fisso = _premio(r[2] if len(r) > 2 else "")
         if da is None or (perc is None and fisso is None):
-            errori.append(f"riga {n} ({nome}): soglia o premio non leggibili")
+            errori.append(f"riga {n} ({nome_riga}): soglia o premio non leggibili")
             continue
-        note = " ".join(re.findall(r"\(([^)]*chiarire[^)]*)\)", str(r[1] or "")))
-        applicazione = str(r[3] or "").strip() if len(r) > 3 else ""
-        if ("*" in applicazione or "chiarire" in applicazione.lower()) and "chiarire" not in note:
-            note = (note + " · da chiarire").strip(" ·")
-        gruppi.setdefault(nome, {"applicazione": applicazione, "livelli": []})["livelli"].append(
-            {"soglia": da, "soglia_fino": fino, "percentuale": perc, "importo_fisso": fisso,
-             "premio": str(r[2]).strip()[:100] if r[2] is not None else "", "note": note[:200]})
+        testo_app = str(r[3] or "").strip() if len(r) > 3 else ""
+        applicazione = _applicazione(testo_app)
+        if applicazione == "fisso" and perc is not None:
+            # "1,4% (10.852 €)" = 1,4% del fatturato base (775.169): l'importo tra parentesi è arrotondato, come nel
+            # foglio Previsione si usa quello esatto (10.852,37). Senza importo: la % della soglia.
+            esatti = [(x * perc / 100).quantize(CENT) for x in (da, fino) if x]
+            vicino = [e for e in esatti if fisso is not None and abs(e - fisso) < 1]
+            fisso = vicino[0] if vicino else (fisso if fisso is not None else (esatti[0] if esatti else ZERO))
+        g = gruppi.setdefault(nome_fornitore(nome_riga), {"righe": [], "nomi": [], "note": []})
+        for x in _nomi_fornitori(nome_riga):
+            if x not in g["nomi"]:
+                g["nomi"].append(x)
+        da_chiarire = "chiarire" in f"{r[1]} {testo_app}".lower() or "*" in testo_app
+        if da_chiarire:
+            nota = f"Da chiarire: {nome_riga}, {str(r[1]).strip()} → {str(r[2]).strip()} ({testo_app.rstrip('*')})"
+            g["note"].append(nota)
+        g["righe"].append({"soglia": da, "soglia_fino": fino, "percentuale": perc, "importo_fisso": fisso,
+                           "applicazione": applicazione})
     creati = aggiornati = 0
-    non_collegati = []
+    fornitori_nuovi = []
     with transaction.atomic():
         for nome, g in gruppi.items():
-            calcolo = _calcolo(g["applicazione"])
-            livelli = sorted(g["livelli"], key=lambda x: x["soglia"])
-            acc, nuovo = AccordoRebate.objects.get_or_create(nome=nome[:150], anno=anno)
-            acc.applicazione = g["applicazione"].rstrip("*").strip()[:200]
-            acc.calcolo = calcolo
-            acc.nomi_nel_file = ", ".join(_nomi_fornitori(nome))[:200]
-            if calcolo == "crescita" and acc.fatturato_base is None:
-                acc.fatturato_base = livelli[0]["soglia"]       # la prima soglia è il fatturato dell'anno base
-            if "chiarire" in g["applicazione"].lower() and "da chiarire" not in acc.note:
-                acc.note = f"{acc.note}\nDa chiarire: {g['applicazione']}".strip()
+            acc, nuovo = AccordoRebate.objects.get_or_create(nome=nome[:150])
+            acc.nomi_nel_file = ", ".join(g["nomi"])[:200]
+            note = [x for x in acc.note.splitlines() if x.strip() and not x.startswith("Da chiarire:")] + g["note"]
+            acc.note = "\n".join(note)
+            acc.attivo = True
             acc.save()
             acc.scaglioni.all().delete()
-            ScaglioneRebate.objects.bulk_create([ScaglioneRebate(accordo=acc, **lv) for lv in livelli])
+            ScaglioneRebate.objects.bulk_create([ScaglioneRebate(accordo=acc, ordine=i, **riga)
+                                                 for i, riga in enumerate(g["righe"])])
             if not acc.fornitori.exists():
-                for n in _nomi_fornitori(nome):
-                    f = trova_fornitore(n)
-                    if f:
-                        acc.fornitori.add(f)
-                    else:
-                        non_collegati.append(n)
+                for x in g["nomi"]:
+                    f, creato = registra_fornitore(x)
+                    acc.fornitori.add(f)
+                    if creato:
+                        fornitori_nuovi.append(f.denominazione)
             creati += nuovo
             aggiornati += not nuovo
-    return {"creati": creati, "aggiornati": aggiornati, "anno": anno,
-            "non_collegati": sorted(set(non_collegati)), "errori": errori}
+    return {"creati": creati, "aggiornati": aggiornati, "fornitori_nuovi": fornitori_nuovi, "errori": errori}
 
 
 # ---------------------------------------------------------------- importazione condizioni di trasporto
 
-def importa_condizioni(nome_file, dati, crea_mancanti=False):
+def importa_condizioni(nome_file, dati, crea_mancanti=True):
     """Costi di trasporto, porto franco e note per ogni fornitore.
     -> {"aggiornati", "creati", "non_trovati": [nomi], "errori"}"""
     wb = _righe_excel(nome_file, dati)
@@ -217,8 +257,7 @@ def importa_condizioni(nome_file, dati, crea_mancanti=False):
                 if not crea_mancanti:
                     non_trovati.append(nome)
                     continue
-                f = Fornitore.objects.create(denominazione=nome[:200],
-                                             note="Creato automaticamente dall'importazione delle condizioni")
+                f, _ = registra_fornitore(nome, origine="trasporti")
                 creati += 1
 
             def val(i):
@@ -247,66 +286,108 @@ def importa_condizioni(nome_file, dati, crea_mancanti=False):
 
 # ---------------------------------------------------------------- calcolo
 
+ZERO = Decimal("0")
+CENT = Decimal("0.01")
+
+
+def fatturati_fornitori(anno, fornitori_ids=None):
+    """{fornitore: fatturato per il rebate dell'anno} con una sola lettura delle righe (senza trasporto e spese)."""
+    from fatture.models import Fattura, RigaFattura
+    filtro = {"fattura__direzione": "passiva", "fattura__data__year": anno}
+    if fornitori_ids is not None:
+        filtro["fattura__fornitore_id__in"] = list(fornitori_ids)
+    out = {}
+    for forn, tipo, imp, descr, cod in RigaFattura.objects.filter(**filtro).values_list(
+            "fattura__fornitore_id", "fattura__tipo_documento", "imponibile", "descrizione",
+            "codice_articolo").iterator(chunk_size=5000):
+        if not RE_ESCLUSE.search(f"{descr} {cod}"):
+            out[forn] = out.get(forn, ZERO) + (imp or 0) * (-1 if tipo == "TD04" else 1)
+    # fatture senza righe: conta l'imponibile del documento
+    senza = Fattura.objects.filter(direzione="passiva", data__year=anno, righe__isnull=True)
+    if fornitori_ids is not None:
+        senza = senza.filter(fornitore_id__in=list(fornitori_ids))
+    for forn, tipo, imp in senza.values_list("fornitore_id", "tipo_documento", "imponibile"):
+        out[forn] = out.get(forn, ZERO) + (imp or 0) * (-1 if tipo == "TD04" else 1)
+    return {k: v.quantize(CENT) for k, v in out.items()}
+
+
 def fatturato_rebate(fornitori, anno):
     """Imponibile delle fatture ricevute dell'anno dai fornitori indicati, senza trasporto e spese."""
-    from fatture.models import Fattura
-    totale = Decimal("0")
-    fatture = (Fattura.objects.filter(direzione="passiva", fornitore__in=fornitori, data__year=anno)
-               .prefetch_related("righe"))
-    for f in fatture:
-        righe = list(f.righe.all())
-        if not righe:
-            totale += (f.imponibile or 0) * f.segno
+    ids = [f.pk for f in fornitori]
+    return sum(fatturati_fornitori(anno, ids).values(), ZERO).quantize(CENT)
+
+
+def _per_applicazione(righe):
+    gruppi = {}
+    for r in sorted(righe, key=lambda r: r.soglia):
+        gruppi.setdefault(r.applicazione, []).append(r)
+    return gruppi
+
+
+def premio(righe, fatturato):
+    """Rebate con quel fatturato. Le righe con la stessa applicazione si calcolano insieme, poi si sommano
+    (es. PF Concept: premio fisso Loyalty + Growth sulla crescita):
+    - sul totale: la percentuale dell'ultima soglia raggiunta su tutto il fatturato;
+    - per scaglioni / sulla crescita: ogni fascia con la sua percentuale, dalla prima soglia (per la crescita la
+      prima soglia è il fatturato dell'anno prima, quindi conta solo la crescita);
+    - premio fisso: l'importo dell'ultima soglia raggiunta (non si sommano)."""
+    fatturato = fatturato or ZERO
+    tot = ZERO
+    for applicazione, gruppo in _per_applicazione(righe).items():
+        if applicazione in ("scaglioni", "crescita"):
+            for i, t in enumerate(gruppo):
+                if fatturato <= t.soglia:
+                    break
+                fine = gruppo[i + 1].soglia if i + 1 < len(gruppo) else None
+                parte = (min(fatturato, fine) if fine is not None else fatturato) - t.soglia
+                tot += parte * (t.percentuale or 0) / 100
             continue
-        for r in righe:
-            if not RE_ESCLUSE.search(f"{r.descrizione} {r.codice_articolo}"):
-                totale += (r.imponibile or 0) * f.segno
-    return totale.quantize(Decimal("0.01"))
+        raggiunte = [r for r in gruppo if fatturato >= r.soglia]
+        if not raggiunte:
+            continue
+        r = raggiunte[-1]
+        if applicazione == "fisso":
+            tot += r.importo_fisso if r.importo_fisso is not None else r.soglia * (r.percentuale or 0) / 100
+        else:
+            tot += fatturato * (r.percentuale or 0) / 100
+    return tot.quantize(CENT)
 
 
-def premio(accordo, scaglioni, fatturato):
-    """Premio maturato con quel fatturato."""
-    raggiunti = [s for s in scaglioni if fatturato >= s.soglia]
-    if not raggiunti:
-        return Decimal("0")
-    s = raggiunti[-1]
-    if accordo.calcolo == "scaglioni":
-        tot = Decimal("0")
-        for i, t in enumerate(scaglioni):
-            if fatturato <= t.soglia:
-                break
-            fine = scaglioni[i + 1].soglia if i + 1 < len(scaglioni) else fatturato
-            tot += (min(fatturato, fine) - t.soglia) * (t.percentuale or 0) / 100
-        return tot.quantize(Decimal("0.01"))
-    if s.importo_fisso is not None and accordo.calcolo in ("fisso", "totale"):
-        return s.importo_fisso
-    if accordo.calcolo == "crescita":
-        base = accordo.fatturato_base if accordo.fatturato_base is not None else scaglioni[0].soglia
-        return (max(fatturato - base, Decimal("0")) * (s.percentuale or 0) / 100).quantize(Decimal("0.01"))
-    return (fatturato * (s.percentuale or 0) / 100).quantize(Decimal("0.01"))
+def previsione_al_31_12(fatturato, oggi):
+    """Come nel foglio Previsione: fatturato YTD × giorni dell'anno / giorno dell'anno di oggi."""
+    giorni = (date(oggi.year + 1, 1, 1) - date(oggi.year, 1, 1)).days
+    return (fatturato * giorni / oggi.timetuple().tm_yday).quantize(CENT)
 
 
 @dataclass
 class StatoRebate:
     accordo: AccordoRebate
-    fatturato: Decimal
-    previsione: Decimal
-    raggiunto: Optional[ScaglioneRebate]
-    premio_maturato: Decimal
-    prossimo: Optional[ScaglioneRebate]
-    mancante: Optional[Decimal]
-    premio_prossimo: Optional[Decimal]
-    avanzamento: int                 # % verso la soglia successiva (100 se raggiunto l'ultimo livello)
-    vicino: bool
-    raggiungibile: bool              # con la previsione al 31/12 si arriva alla soglia successiva
+    righe: list
     fornitori: list
+    fatturato_calcolato: Decimal
+    fatturato: Decimal                       # Fatturato YTD (scritto a mano o calcolato)
+    previsione_calcolata: Decimal
+    previsione: Decimal                      # Previsione fatturato al 31/12 (scritta a mano o calcolata)
+    rebate_previsto: Decimal
+    soglia_successiva: Optional[Decimal]
+    rebate_soglia_successiva: Optional[Decimal]
+    mancante: Optional[Decimal]              # Fatturato per raggiungere la soglia successiva (soglia - YTD)
+    premio_soglia: str                       # il premio scritto nella riga della soglia successiva (es. "2%")
+    avanzamento: int                         # % del fatturato YTD sulla soglia successiva
+    vicino: bool
+    fatturato_a_mano: bool = False
+    previsione_a_mano: bool = False
+
+    @property
+    def nome(self):
+        return self.accordo.nome
 
     @property
     def messaggio(self):
-        if not self.prossimo:
-            return f"Raggiunto l'ultimo livello con {self.accordo.nome}: premio {self.raggiunto.descrizione_premio}."
-        importo = f"{self.mancante:,.0f}".replace(",", ".")
-        return f"Mancano {importo} € per sbloccare il premio {self.prossimo.descrizione_premio} con {self.accordo.nome}"
+        if self.soglia_successiva is None:
+            return f"{self.nome}: raggiunta l'ultima soglia, rebate previsto {euro(self.rebate_previsto)}."
+        importo = f"{max(self.mancante, ZERO):,.0f}".replace(",", ".")
+        return f"Mancano {importo} € per sbloccare il premio {self.premio_soglia} con {self.nome}"
 
 
 def soglia_vicino():
@@ -315,37 +396,50 @@ def soglia_vicino():
     return int(v) if v.isdigit() and 1 <= int(v) <= 99 else SOGLIA_VICINO_PREDEFINITA
 
 
-def stato_accordo(accordo, oggi=None, vicino_da=None):
+def calcola_stato(accordo, righe, fornitori, fatturato_calcolato, oggi, vicino_da,
+                  fatturato_manuale=None, previsione_manuale=None):
+    """La Previsione di una scheda (anche con dati non ancora salvati: la pagina la ricalcola mentre si scrive)."""
+    fatturato = fatturato_manuale if fatturato_manuale is not None else fatturato_calcolato
+    previsione_calcolata = previsione_al_31_12(fatturato, oggi)
+    previsione = previsione_manuale if previsione_manuale is not None else previsione_calcolata
+    soglie = sorted({r.soglia for r in righe if r.soglia > previsione})
+    soglia = soglie[0] if soglie else None
+    mancante = (soglia - fatturato) if soglia is not None else None
+    premio_soglia = " + ".join(r.descrizione_premio for r in righe if r.soglia == soglia) if soglia is not None else ""
+    avanzamento = int(max(fatturato, ZERO) * 100 / soglia) if soglia else 100
+    return StatoRebate(
+        accordo=accordo, righe=righe, fornitori=fornitori, fatturato_calcolato=fatturato_calcolato,
+        fatturato=fatturato, previsione_calcolata=previsione_calcolata, previsione=previsione,
+        rebate_previsto=premio(righe, previsione), soglia_successiva=soglia,
+        rebate_soglia_successiva=premio(righe, soglia) if soglia is not None else None,
+        mancante=mancante, premio_soglia=premio_soglia, avanzamento=min(avanzamento, 100),
+        vicino=bool(soglia is not None and fornitori and avanzamento >= vicino_da),
+        fatturato_a_mano=fatturato_manuale is not None, previsione_a_mano=previsione_manuale is not None)
+
+
+def valori_manuali(accordo, anno):
+    """I valori scritti a mano valgono solo per l'anno in cui sono stati scritti."""
+    if accordo.anno_manuale != anno:
+        return None, None
+    return accordo.fatturato_manuale, accordo.previsione_manuale
+
+
+def stato_accordo(accordo, oggi=None, vicino_da=None, fatturati=None):
     oggi = oggi or date.today()
     vicino_da = vicino_da if vicino_da is not None else soglia_vicino()
     fornitori = list(accordo.fornitori.all())
-    scaglioni = list(accordo.scaglioni.all())
-    fatturato = (fatturato_rebate(fornitori, accordo.anno) if fornitori else Decimal("0")) + (accordo.rettifica or 0)
-    if accordo.anno == oggi.year:
-        giorni = (date(oggi.year, 12, 31) - date(oggi.year, 1, 1)).days + 1
-        previsione = (fatturato * giorni / oggi.timetuple().tm_yday).quantize(Decimal("0.01"))
-    else:
-        previsione = fatturato
-    raggiunti = [s for s in scaglioni if fatturato >= s.soglia]
-    raggiunto = raggiunti[-1] if raggiunti else None
-    prossimo = next((s for s in scaglioni if s.soglia > fatturato), None)
-    mancante = (prossimo.soglia - fatturato) if prossimo else None
-    if prossimo:
-        avanzamento = int(max(fatturato, 0) * 100 / prossimo.soglia) if prossimo.soglia else 0
-    else:
-        avanzamento = 100
-    return StatoRebate(
-        accordo=accordo, fatturato=fatturato, previsione=previsione, raggiunto=raggiunto,
-        premio_maturato=premio(accordo, scaglioni, fatturato), prossimo=prossimo, mancante=mancante,
-        premio_prossimo=premio(accordo, scaglioni, prossimo.soglia) if prossimo else None,
-        avanzamento=min(avanzamento, 100),
-        vicino=bool(prossimo and fornitori and avanzamento >= vicino_da),
-        raggiungibile=bool(prossimo and previsione >= prossimo.soglia), fornitori=fornitori)
+    if fatturati is None:
+        fatturati = fatturati_fornitori(oggi.year, [f.pk for f in fornitori]) if fornitori else {}
+    calcolato = sum((fatturati.get(f.pk, ZERO) for f in fornitori), ZERO)
+    f_man, p_man = valori_manuali(accordo, oggi.year)
+    return calcola_stato(accordo, list(accordo.scaglioni.all()), fornitori, calcolato, oggi, vicino_da, f_man, p_man)
 
 
-def stati(anno=None, oggi=None):
+def stati(oggi=None):
+    """La Previsione di tutte le schede attive (una sola lettura delle fatture per tutti i fornitori)."""
     oggi = oggi or date.today()
-    anno = anno or oggi.year
     vicino_da = soglia_vicino()
-    qs = AccordoRebate.objects.filter(anno=anno, attivo=True).prefetch_related("fornitori", "scaglioni")
-    return [stato_accordo(a, oggi, vicino_da) for a in qs]
+    accordi = list(AccordoRebate.objects.filter(attivo=True).prefetch_related("fornitori", "scaglioni"))
+    ids = {f.pk for a in accordi for f in a.fornitori.all()}
+    fatturati = fatturati_fornitori(oggi.year, ids) if ids else {}
+    return [stato_accordo(a, oggi, vicino_da, fatturati) for a in accordi]

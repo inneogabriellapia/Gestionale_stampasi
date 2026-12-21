@@ -23,12 +23,12 @@ from fatture import fatturapa_export, timbro
 from anagrafiche.models import Cliente, Fornitore
 from fatture.importers.servizio import EsitoImport, importa_file
 from fatture.models import DocumentoDaConfermare, Fattura, RigaFattura
-from margini.services import calcola_margini, commesse_da_fatturare, costi_non_collegati, etichetta_periodo, margine_commessa
+from margini.services import MODI_CALCOLO, calcola_margini, commesse_da_fatturare, etichetta_periodo, margine_commessa
 from ordini.models import OrdineCliente, OrdineFornitore
 from prodotti import matching
 from prodotti.models import Categoria, CodiceFornitore, Prodotto
 
-from .grafici import barre, serie_da_totali
+from .grafici import barre
 from .forms import ConfermaDocumentoForm, FascicoloForm, ImportaForm, MarginiForm, PagamentoForm
 from .sicurezza import registra
 
@@ -44,89 +44,46 @@ def _lavoro(chiave):
 
 def _periodi_cruscotto(oggi):
     """Margine di oggi, settimana, mese e anno in corso, confrontati con il periodo precedente equivalente."""
-    lun = oggi - timedelta(days=oggi.weekday())
-    inizio_mese = oggi.replace(day=1)
-    mese_prec_fine = inizio_mese - timedelta(days=1)
-    mese_prec_inizio = mese_prec_fine.replace(day=1)
-    giorno_mese_prec = min(oggi.day, mese_prec_fine.day)
-    definizioni = [
-        ("Oggi", oggi, oggi, oggi - timedelta(days=1), oggi - timedelta(days=1), "ieri"),
-        ("Questa settimana", lun, oggi, lun - timedelta(days=7), oggi - timedelta(days=7), "stessi giorni sett. scorsa"),
-        ("Questo mese", inizio_mese, oggi, mese_prec_inizio, mese_prec_inizio.replace(day=giorno_mese_prec),
-         "stesso periodo mese scorso"),
-        ("Quest'anno", oggi.replace(month=1, day=1), oggi, oggi.replace(year=oggi.year - 1, month=1, day=1),
-         _stesso_giorno_anno_prima(oggi), "stesso periodo anno scorso"),
-    ]
-    out = []
-    for nome, da, a, pda, pa, etichetta_prec in definizioni:
-        voci_cat, t = calcola_margini(da, a, gruppo="categoria", criterio="vendite")
-        _, p = calcola_margini(pda, pa, gruppo="categoria", criterio="vendite")
-        variazione = None
-        if p.margine and (t.ricavi or t.costi):
-            variazione = ((t.margine - p.margine) / abs(p.margine) * 100).quantize(Decimal("1"))
-        somma = t.ricavi + t.costi
-        out.append({"nome": nome, "da": da, "a": a, "t": t, "prec": p, "etichetta_prec": etichetta_prec,
-                    "categorie": sorted(voci_cat, key=lambda v: -v.margine),
-                    "variazione": variazione, "quota_ricavi": int(t.ricavi / somma * 100) if somma > 0 else 0,
-                    "vuoto": not t.ricavi and not t.costi, "acquisti": costi_non_collegati(da, a),
-                    "url": f"{reverse('web:margini')}?vista=intervallo&data_da={da:%Y-%m-%d}&data_a={a:%Y-%m-%d}&gruppo=categoria"
-                           f"&granularita={'mese' if da.month != a.month else 'giorno'}&criterio=vendite"})
-    return out
-
-
-def _stesso_giorno_anno_prima(d):
-    try:
-        return d.replace(year=d.year - 1)
-    except ValueError:  # 29 febbraio
-        return d.replace(year=d.year - 1, day=28)
+    from .cruscotto import calcola
+    return calcola(oggi)["periodi"]
 
 
 @login_required
 def cruscotto(request):
+    from django.utils import timezone as tz
+
+    from . import cruscotto as pronto
+
     oggi = date.today()
-    periodi = _periodi_cruscotto(oggi)
-
-    # andamento delle ultime 12 settimane (grafico SVG)
-    serie = []
-    for i in range(11, -1, -1):
-        lun = oggi - timedelta(days=oggi.weekday() + 7 * i)
-        _, t = calcola_margini(lun, lun + timedelta(days=6), gruppo="categoria", criterio="vendite")
-        serie.append(("oggi" if i == 0 else f"{lun:%d/%m}", f"Settimana dal {lun:%d/%m/%Y}", t))
-
-    voci_mese, _ = calcola_margini(oggi.replace(day=1), oggi, gruppo="categoria", criterio="vendite")
-    from margini.services import riepilogo_storico
-    storico = riepilogo_storico(oggi)
-    MESI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
-    grafico_storico = barre(serie_da_totali([
-        (f"{MESI[int(v.periodo[5:7]) - 1]} {v.periodo[2:4]}", f"{MESI[int(v.periodo[5:7]) - 1]} {v.periodo[:4]}", v)
-        for v in storico["mesi"]]), gruppo=40) if storico["mesi"] else None
+    # i numeri pesanti (margini, andamento, storico, rebate) sono già pronti in memoria: la pagina si apre subito
+    pesanti, quando = pronto.dati(oggi, forza=request.GET.get("aggiorna") == "1")
+    if request.GET.get("aggiorna") == "1":
+        return redirect("web:cruscotto")
     aperte_p = Fattura.objects.filter(direzione="passiva").exclude(stato_pagamento="pagata")
     aperte_a = Fattura.objects.filter(direzione="attiva").exclude(stato_pagamento="pagata")
     tra_due_settimane = oggi + timedelta(days=14)
     scadenze = list(Fattura.objects.exclude(stato_pagamento="pagata").filter(data_scadenza__lte=tra_due_settimane,
                                                                               data_scadenza__gte=oggi)
                     .select_related("cliente", "fornitore").order_by("data_scadenza")[:8])
-    from django.utils import timezone as tz
     ora = tz.localtime().hour
+    da_pagare = aperte_p.aggregate(t=Sum("totale"), n=Count("pk"))
+    da_incassare = aperte_a.aggregate(t=Sum("totale"), n=Count("pk"))
     ctx = {
+        **pesanti,
         "oggi": oggi,
+        "calcolato_alle": tz.localtime(tz.datetime.fromtimestamp(quando, tz=tz.get_current_timezone())),
         "saluto": "Buongiorno" if ora < 13 else ("Buon pomeriggio" if ora < 18 else "Buonasera"),
-        "periodi": periodi,
-        "grafico": barre(serie_da_totali(serie)),
-        "storico": storico, "grafico_storico": grafico_storico,
-        "categorie_mese": voci_mese[:6],
-        "tot_da_pagare": aperte_p.aggregate(t=Sum("totale"))["t"] or 0,
-        "tot_da_incassare": aperte_a.aggregate(t=Sum("totale"))["t"] or 0,
-        "n_da_pagare": aperte_p.count(),
-        "n_da_incassare": aperte_a.count(),
+        "tot_da_pagare": da_pagare["t"] or 0,
+        "tot_da_incassare": da_incassare["t"] or 0,
+        "n_da_pagare": da_pagare["n"],
+        "n_da_incassare": da_incassare["n"],
         "scadute_attive": aperte_a.filter(data_scadenza__lt=oggi).count(),
-        "commesse_aperte": commesse_da_fatturare().count(),
         "scadenze": scadenze,
         "n_ue": Fattura.objects.filter(direzione="passiva", reverse_charge=True, data__gte=oggi.replace(day=1)).count(),
         "ultime": Fattura.objects.select_related("cliente", "fornitore").order_by("-creato_il")[:6],
     }
-    from .viste_rebate import avvisi_rebate
-    ctx["rebate_vicini"] = avvisi_rebate(request.user)
+    # i rebate li vedono solo responsabili e amministratori
+    ctx["rebate_vicini"] = pesanti["rebate_vicini"] if request.user.is_staff else []
     return render(request, "web/cruscotto.html", ctx)
 
 
@@ -815,8 +772,7 @@ MAX_VOCI_PERIODO = 200
 @login_required
 def margini(request):
     oggi = date.today()
-    form = MarginiForm(request.GET or {"vista": "mese", "mese": oggi.month, "anno": oggi.year, "gruppo": "categoria",
-                                       "criterio": "vendite", "granularita": "giorno"})
+    form = MarginiForm(request.GET or {"vista": "mese", "mese": oggi.month, "anno": oggi.year, "modo": "senza_iva"})
     voci = totale = None
     granularita = ""
     if form.is_valid():
@@ -824,7 +780,7 @@ def margini(request):
         granularita = cd["granularita"]
         voci, totale = calcola_margini(cd["data_da"], cd["data_a"], gruppo=cd["gruppo"], granularita=granularita,
                                        prodotto=cd["prodotto"], categoria=cd["categoria"], cliente=cd["cliente"],
-                                       criterio=cd["criterio"])
+                                       criterio=cd["criterio"], modo=cd["modo"])
         if request.GET.get("formato") == "csv":
             return _margini_csv(voci, totale, granularita)
     periodi = []
@@ -851,7 +807,9 @@ def margini(request):
         grafico = barre([{"etichetta": (v.etichetta[:10] + "…") if len(v.etichetta) > 11 else v.etichetta,
                           "titolo": v.etichetta, "ricavi": v.ricavi, "costi": v.costi, "margine": v.margine} for v in prime],
                         gruppo=max(48, min(110, 1080 // max(len(prime), 1))))
+    modo = form.cleaned_data.get("modo") if form.is_valid() else "senza_iva"
     return render(request, "web/margini.html", {"form": form, "periodi": periodi, "totale": totale,
+                                                "modo_etichetta": dict(MODI_CALCOLO).get(modo, ""),
                                                 "etichetta_periodo": form.cleaned_data.get("etichetta_periodo", "")
                                                 if form.is_valid() else "",
                                                 "granularita": granularita, "grafico": grafico})

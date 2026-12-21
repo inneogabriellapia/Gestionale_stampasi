@@ -9,29 +9,28 @@
 </div>
 
 {% if s.chiave == "fornitori" and obj %}{% load gest %}
-<section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Condizioni generali</h2>
-  {% if request.user.is_staff %}<a class="btn btn-ghost btn-sm" href="{% url 'web:importa_condizioni' %}"><svg class="i i-sm"><use href="#i-upload"/></svg>Importa da Excel</a>{% endif %}</div>
+<section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Trasporti</h2>
+  {% if request.user.is_staff %}<a class="btn btn-ghost btn-sm" href="{% url 'web:trasporti' %}"><svg class="i i-sm"><use href="#i-truck"/></svg>Regole trasporti</a>{% endif %}</div>
   <div class="card-b">
   {% if obj.ha_condizioni %}
     <div class="facts">
-      <div class="fact"><div class="k">Costo trasporto</div><div class="v">{{ obj.trasporto_costo|default:"—" }}</div></div>
+      <div class="fact"><div class="k">Costo trasporto 1</div><div class="v">{{ obj.trasporto_costo|default:"—" }}</div></div>
       {% if obj.trasporto_costo_2 %}<div class="fact"><div class="k">Costo trasporto 2</div><div class="v">{{ obj.trasporto_costo_2 }}</div></div>{% endif %}
       <div class="fact"><div class="k">Porto franco</div><div class="v">{% if obj.porto_franco is not None %}da € {{ obj.porto_franco|euro }}{% else %}nessuno{% endif %}</div></div>
       <div class="fact"><div class="k">Sconti</div><div class="v">{{ obj.sconti_concordati|default:"—" }}</div></div>
       <div class="fact"><div class="k">Pagamento</div><div class="v">{{ obj.giorni_pagamento }} giorni</div></div>
     </div>
     {% if obj.condizioni_note %}<p style="margin:12px 0 0"><b>Note:</b> {{ obj.condizioni_note|linebreaksbr }}</p>{% endif %}
-    {% if obj.condizioni_trattativa %}<div class="callout warn" style="margin-top:12px"><svg class="i"><use href="#i-alert"/></svg><span><b>Trattativa:</b> {{ obj.condizioni_trattativa|linebreaksbr }}</span></div>{% endif %}
-  {% else %}<p class="muted small" style="margin:0">Nessuna condizione inserita: compilale qui sotto o importale dal file Excel dei trasporti.</p>{% endif %}
+    {% if obj.condizioni_trattativa %}<div class="callout warn" style="margin-top:12px"><svg class="i"><use href="#i-alert"/></svg><span><b>Note Leo:</b> {{ obj.condizioni_trattativa|linebreaksbr }}</span></div>{% endif %}
+  {% else %}<p class="muted small" style="margin:0">Nessuna regola di trasporto: compilala qui sotto o nella pagina Regole trasporti.</p>{% endif %}
   {% if rebate_fornitore and request.user.is_staff %}
     <h3 style="margin:18px 0 8px">Rebate</h3>
     {% for r in rebate_fornitore %}<div style="margin-bottom:12px">
-      <div><b>{{ r.accordo.nome }}</b> <span class="muted small">{{ r.accordo.anno }} · {{ r.accordo.get_calcolo_display }}</span>
-        · fatturato € {{ r.fatturato|euro:0 }} · premio maturato <b>€ {{ r.premio_maturato|euro:0 }}</b></div>
-      {% if r.prossimo %}<div class="kpi-bar"><span style="width:{{ r.avanzamento }}%;background:var({% if r.vicino %}--warning{% else %}--primary{% endif %})"></span></div>
-        <div class="small">{{ r.messaggio }} ({{ r.avanzamento }}% della soglia di € {{ r.prossimo.soglia|euro:0 }})</div>
-      {% else %}<span class="badge ok">ultimo livello raggiunto</span>{% endif %}
-      <div class="muted small">Livelli: {% for l in r.accordo.scaglioni.all %}da € {{ l.soglia|euro:0 }} → {{ l.descrizione_premio }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+      <div><a href="{% url 'web:rebate_fornitore' r.accordo.pk %}"><b>{{ r.nome }}</b></a>
+        · fatturato YTD € {{ r.fatturato|euro:0 }} · rebate previsto <b>€ {{ r.rebate_previsto|euro:0 }}</b></div>
+      {% if r.soglia_successiva is not None %}<div class="kpi-bar"><span style="width:{{ r.avanzamento }}%;background:var({% if r.vicino %}--warning{% else %}--primary{% endif %})"></span></div>
+        <div class="small">{{ r.messaggio }} ({{ r.avanzamento }}% della soglia di € {{ r.soglia_successiva|euro:0 }})</div>
+      {% else %}<span class="badge ok">ultima soglia raggiunta</span>{% endif %}
     </div>{% endfor %}
     <a class="small" href="{% url 'web:rebate' %}">Vai alla pagina Rebate</a>
   {% endif %}

@@ -1,0 +1,67 @@
+{% extends "web/base.html" %}{% load gest %}
+{% block titolo %}Regole trasporti{% endblock %}
+{% block contenuto %}
+<div class="page-head">
+  <div><h1>Regole trasporti</h1>
+    <div class="sub">Costi di trasporto, porto franco e note di ogni fornitore. Sono gli stessi dati della voce <b>Trasporti</b> nella scheda del fornitore: cambiandoli qui cambiano anche lì.</div></div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{% url 'web:trasporti_excel' %}"><svg class="i"><use href="#i-download"/></svg>Esporta Excel</a>
+  </div>
+</div>
+
+<form method="post" id="modulo-trasporti">{% csrf_token %}<input type="hidden" name="azione" value="salva">
+<section class="card card-flush">
+  <div class="card-h" style="padding-bottom:12px"><h2>{{ fornitori|length }} fornitori</h2>
+    <div style="display:flex;gap:8px">
+      <button type="button" class="btn btn-secondary btn-sm" data-aggiungi-trasporto><svg class="i i-sm"><use href="#i-plus"/></svg>Aggiungi fornitore</button>
+      <button class="btn btn-primary btn-sm"><svg class="i i-sm"><use href="#i-check"/></svg>Salva</button></div></div>
+  <div class="table-wrap"><table class="tbl tbl-modifica" id="tabella-trasporti">
+    <thead>
+      <tr><th rowspan="2" style="min-width:200px">Fornitore</th><th rowspan="2" style="min-width:150px">Costo trasporto 1</th>
+        <th rowspan="2" style="min-width:150px">Costo trasporto 2</th><th rowspan="2" style="width:110px">Porto franco (€)</th>
+        <th colspan="2" class="th-gruppo">Note</th><th rowspan="2" style="width:44px"></th></tr>
+      <tr><th style="min-width:200px">Note</th><th style="min-width:200px">Note Leo</th></tr>
+    </thead>
+    <tbody>
+    {% for f in fornitori %}
+      <tr>
+        <td><input type="hidden" name="pk" value="{{ f.pk }}"><a class="strong" href="{% url 'web:scheda_modifica' 'fornitori' f.pk %}">{{ f.denominazione }}</a></td>
+        <td><input name="costo1_{{ f.pk }}" value="{{ f.trasporto_costo }}" maxlength="100" placeholder="es. 9,00 € fino a 2 kg" aria-label="Costo trasporto 1"></td>
+        <td><input name="costo2_{{ f.pk }}" value="{{ f.trasporto_costo_2 }}" maxlength="100" aria-label="Costo trasporto 2"></td>
+        <td><input name="porto_{{ f.pk }}" value="{% if f.porto_franco is not None %}{{ f.porto_franco|euro:0 }}{% endif %}" inputmode="decimal" placeholder="No" aria-label="Porto franco"></td>
+        <td><textarea name="note_{{ f.pk }}" rows="1" aria-label="Note">{{ f.condizioni_note }}</textarea></td>
+        <td><textarea name="noteleo_{{ f.pk }}" rows="1" aria-label="Note Leo">{{ f.condizioni_trattativa }}</textarea></td>
+        <td><label class="btn btn-ghost btn-sm" title="Togli le regole di questo fornitore (il fornitore resta)"><input type="checkbox" name="togli_{{ f.pk }}" value="1" style="width:auto"> <svg class="i i-sm"><use href="#i-trash"/></svg></label></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="muted">Nessuna regola: premi "Aggiungi fornitore" oppure importa il file Excel qui sotto.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="card-b muted small" style="padding-top:10px">Porto franco: l'importo dell'ordine da cui il trasporto è gratis; vuoto o "No" = nessun porto franco.
+    Per togliere le regole di un fornitore spunta il cestino e premi Salva. I fornitori nuovi scritti in "Aggiungi fornitore" vengono registrati.</div>
+</section>
+<datalist id="elenco-fornitori">{% for n in tutti_fornitori %}<option value="{{ n }}">{% endfor %}</datalist>
+<div style="margin-top:12px"><button class="btn btn-primary"><svg class="i"><use href="#i-check"/></svg>Salva le regole</button></div>
+</form>
+
+<template id="riga-trasporti-nuova"><tr>
+  <td><input name="nuovo_nome" list="elenco-fornitori" form="modulo-trasporti" placeholder="Nome del fornitore" aria-label="Fornitore"></td>
+  <td><input name="nuovo_costo1" form="modulo-trasporti" maxlength="100" aria-label="Costo trasporto 1"></td>
+  <td><input name="nuovo_costo2" form="modulo-trasporti" maxlength="100" aria-label="Costo trasporto 2"></td>
+  <td><input name="nuovo_porto" form="modulo-trasporti" inputmode="decimal" placeholder="No" aria-label="Porto franco"></td>
+  <td><textarea name="nuovo_note" form="modulo-trasporti" rows="1" aria-label="Note"></textarea></td>
+  <td><textarea name="nuovo_noteleo" form="modulo-trasporti" rows="1" aria-label="Note Leo"></textarea></td>
+  <td><button type="button" class="btn btn-ghost btn-sm" data-togli-nuova title="Togli la riga" aria-label="Togli la riga"><svg class="i i-sm"><use href="#i-x"/></svg></button></td>
+</tr></template>
+
+<section class="card" style="margin-top:16px"><div class="card-h"><h2>Importa da Excel</h2></div><div class="card-b">
+  <form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}<input type="hidden" name="azione" value="importa">
+    <label class="dropzone"><span class="ico"><svg class="i i-lg"><use href="#i-upload"/></svg></span>
+      <strong>File Excel dei trasporti</strong><span class="muted small">Colonne: Fornitore · Costo trasporto 1 · Costo trasporto 2 · Porto Franco · Note · Note LEO</span>
+      <input type="file" name="file" accept=".xlsx,.xlsm" required></label>
+    <div><button class="btn btn-primary"><svg class="i"><use href="#i-upload"/></svg>Importa</button>
+      <span class="muted small">I dati dello stesso fornitore vengono aggiornati, non duplicati. I fornitori che non ci sono vengono registrati.</span></div>
+  </form>
+</div></section>
+{% endblock %}

@@ -40,7 +40,10 @@ if ENV_DOPPIE:
 
 # Durante i test automatici non si usa mai l'archivio S3 vero (i test che servono usano un S3 finto)
 import sys as _sys
-if len(_sys.argv) > 1 and _sys.argv[1] == "test":
+IN_TEST = len(_sys.argv) > 1 and _sys.argv[1] == "test"
+# Il Cruscotto tiene pronti i numeri in memoria e li ricalcola in sottofondo (nei test si ricalcola ogni volta)
+CRUSCOTTO_IN_MEMORIA = not IN_TEST
+if IN_TEST:
     for _k in ("S3_ENDPOINT", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
         os.environ[_k] = ""
 
@@ -339,7 +342,7 @@ LOGGING = {
     },
 }
 
-VERSIONE_GESTIONALE = "61"     # serve a capire quale aggiornamento è installato (la manda anche la copia dai PC)
+VERSIONE_GESTIONALE = "62"     # serve a capire quale aggiornamento è installato (la manda anche la copia dai PC)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

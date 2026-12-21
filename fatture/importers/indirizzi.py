@@ -8,6 +8,7 @@ commessa più recente con quell'indirizzo e resta "da controllare" con una nota 
 import re
 import unicodedata
 from datetime import timedelta
+from functools import lru_cache
 
 GIORNI_INDIETRO = 180          # commesse fino a 6 mesi prima della data della fattura
 STATI_ESCLUSI = ("annullato", "chiuso")
@@ -27,8 +28,10 @@ def normalizza(testo):
     return re.sub(r"\s+", " ", t).strip()
 
 
+@lru_cache(maxsize=20000)
 def chiavi(indirizzo):
-    """(via con civico, CAP) di un indirizzo di consegna; None se troppo vago per un confronto affidabile."""
+    """(via con civico, CAP) di un indirizzo di consegna; None se troppo vago per un confronto affidabile.
+    Il risultato resta in memoria: durante la lettura OneDrive gli stessi indirizzi si confrontano molte volte."""
     righe = [r for r in (indirizzo or "").splitlines() if r.strip()]
     if not righe:
         return None
@@ -58,20 +61,23 @@ def abbina_per_indirizzo(fattura, testo):
     if fattura.righe.filter(commessa__isnull=False).exists():
         return None
     testo_norm = normalizza(testo)
-    nostra = chiavi(f"{Azienda.corrente().indirizzo} {Azienda.corrente().cap}")   # c'è su ogni fattura ricevuta
+    azienda = Azienda.corrente()
+    nostra = chiavi(f"{azienda.indirizzo} {azienda.cap}")      # c'è su ogni fattura ricevuta
+    # solo i campi che servono (con migliaia di ordini del sito caricare le commesse intere era lento)
     candidate = (OrdineCliente.objects.exclude(indirizzo_consegna="").exclude(stato__in=STATI_ESCLUSI)
                  .filter(data__lte=fattura.data, data__gte=fattura.data - timedelta(days=GIORNI_INDIETRO))
-                 .order_by("-data", "-pk"))
+                 .order_by("-data", "-pk").values_list("pk", "indirizzo_consegna"))
     trovate = []
-    for c in candidate:
-        k = chiavi(c.indirizzo_consegna)
+    for pk, indirizzo in candidate.iterator(chunk_size=2000):
+        k = chiavi(indirizzo)
         if k and (not nostra or k[0] != nostra[0]) and _compare(k, testo_norm):
-            trovate.append(c)
+            trovate.append(pk)
     if not trovate:
         return None
-    scelta = trovate[0]
+    scelta = OrdineCliente.objects.get(pk=trovate[0])
+    numeri = dict(OrdineCliente.objects.filter(pk__in=trovate[1:6]).values_list("pk", "numero"))
     altre = f" (altre {len(trovate) - 1} commesse con lo stesso indirizzo: " \
-            f"{', '.join(c.numero for c in trovate[1:6])})" if len(trovate) > 1 else ""
+            f"{', '.join(numeri[pk] for pk in trovate[1:6] if pk in numeri)})" if len(trovate) > 1 else ""
     nota = (f"Nessun numero d'ordine nel documento: il programma ha trovato l'indirizzo di consegna della "
             f"commessa {scelta.numero} e ha collegato la fattura a quella{altre}. Controlla che sia giusta.")
     fattura.commessa = scelta

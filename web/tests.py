@@ -1885,25 +1885,41 @@ class RebateTest(TestCase):
         self.admin = User.objects.create_superuser("capo", "c@a.it", "x")
         self.client.force_login(self.admin)
 
+    RIGHE_FILE = [
+        ("FORNITORE", "SOGLIA FATTURATO", "PREMIO", "APPLICAZIONE"),
+        ("PF Concept - Loyalty", "650.000–775.168 €", "1,2% (9.302 €)", "Premio fisso, su base 2025"),
+        ("PF Concept - Loyalty", "Da 775.169 €", "1,4% (10.852 €)", "Premio fisso, su base 2025"),
+        ("PF Concept - Growth", "775.170–875.170 €", "3,3%", "Su crescita vs 2025"),
+        ("PF Concept - Growth", "875.170–975.170 €", "4,5%", "Su crescita vs 2025"),
+        ("PF Concept - Growth", "975.170–1.075.170 €", "5,4%", "Su crescita vs 2025"),
+        ("Silicon", "Da 0 €", "2%", "Sul totale"),
+        ("Silicon", "Da 200.000 €", "4%", "Sul totale"),
+        ("Anda Present", "Da 0 €", "1%", "Sul totale"),
+        ("Anda Present", "Da 100.000 €", "2%", "Sul totale"),
+        ("Anda Present", "Oltre 200.000 €", "3%", "Sul totale"),
+        ("Stricker", "Da 150.000 €", "1%", "Sul totale"),
+        ("Stricker", "Da 250.000 €", "5%", "Sul totale"),
+        ("Stricker", "Da 350.000 €", "10%", "Sul totale"),
+        ("Camac", "Da 0 €", "1%", "Da chiarire: totale/scaglioni"),
+        ("Camac", "Da 100.000 €", "2%", "Da chiarire: totale/scaglioni"),
+        ("Camac", "Oltre 400.000 €", "3%", "Da chiarire: totale/scaglioni"),
+        ("Promozionale Italiana", "Da 0 a 150.000 €", "1%", "Per scaglioni"),
+        ("Promozionale Italiana", "Da 150.000 a 400.000 €", "2%", "Per scaglioni"),
+        ("Promozionale Italiana", "Oltre 400.000 €", "5%", "Per scaglioni"),
+        ("SIPEC", "Da 650.000 €", "1%", "Sul fatturato ammesso"),
+        ("SIPEC", "Da 750.000 €", "2%", "Sul fatturato ammesso"),
+        ("SIPEC", "Da 850.000 €", "3%", "Sul fatturato ammesso"),
+        ("Mid Ocean + Italian Distr. - Volume", "Da 960.000 €", "4.500 €", "Premio fisso, non cumulabile"),
+        ("Mid Ocean + Italian Distr. - Volume", "Da 1.050.000 €", "6.500 €", "Premio fisso, non cumulabile"),
+        ("Mid Ocean + Italian Distr. - Volume", "Da 1.140.000 €", "9.500 €", "Premio fisso, non cumulabile"),
+        ("Mid Ocean + Italian Distr. - Conversione", "Da 620.000 €", "2.500 €", "Premio fisso su stampati"),
+        ("Mid Ocean + Italian Distr. - Conversione", "Da 740.000 €", "3.500 €", "Premio fisso su stampati"),
+        ("Top-Tex", "Da 165.000 € (da chiarire)", "2%", "Sul totale*"),
+    ]
+
     def _importa(self):
         from anagrafiche.rebate import importa_rebate
-        dati = _xlsx([
-            ("FORNITORE", "SOGLIA FATTURATO", "PREMIO", "APPLICAZIONE"),
-            ("PF Concept - Loyalty", "650.000–775.168 €", "1,2% (9.302 €)", "Premio fisso, su base 2025"),
-            ("PF Concept - Loyalty", "Da 775.169 €", "1,4% (10.852 €)", "Premio fisso, su base 2025"),
-            ("PF Concept - Growth", "775.170–875.170 €", "3,3%", "Su crescita vs 2025"),
-            ("PF Concept - Growth", "875.170–975.170 €", "4,5%", "Su crescita vs 2025"),
-            ("Anda Present", "Da 0 €", "1%", "Sul totale"),
-            ("Anda Present", "Da 100.000 €", "2%", "Sul totale"),
-            ("Anda Present", "Oltre 200.000 €", "3%", "Sul totale"),
-            ("Promozionale Italiana", "Da 0 a 150.000 €", "1%", "Per scaglioni"),
-            ("Promozionale Italiana", "Da 150.000 a 400.000 €", "2%", "Per scaglioni"),
-            ("Promozionale Italiana", "Oltre 400.000 €", "5%", "Per scaglioni"),
-            ("Mid Ocean + Italian Distr. - Volume", "Da 960.000 €", "4.500 €", "Premio fisso, non cumulabile"),
-            ("Mid Ocean + Italian Distr. - Volume", "Da 1.050.000 €", "6.500 €", "Premio fisso, non cumulabile"),
-            ("Top-Tex", "Da 165.000 € (da chiarire)", "2%", "Sul totale*"),
-        ], "Rebate 2026")
-        return importa_rebate("REBATE_2026.xlsx", dati)
+        return importa_rebate("REBATE_FORNITORI_2026.xlsx", _xlsx(self.RIGHE_FILE, "Rebate 2026"))
 
     def _fattura(self, fornitore, righe, data=date(2026, 6, 1), tipo="TD01"):
         f = Fattura.objects.create(direzione="passiva", fornitore=fornitore, numero=f"R{Fattura.objects.count()}",
@@ -1913,34 +1929,76 @@ class RebateTest(TestCase):
         f.ricalcola_totali()
         return f
 
-    def test_importazione(self):
+    def test_importazione_una_scheda_per_fornitore(self):
         from anagrafiche.models import AccordoRebate
         esito = self._importa()
-        self.assertEqual(esito["anno"], 2026)
-        self.assertEqual(esito["creati"], 6)
-        self.assertIn("Promozionale Italiana", esito["non_collegati"])
-        self.assertIn("Top-Tex", esito["non_collegati"])
+        nomi = set(AccordoRebate.objects.values_list("nome", flat=True))
+        self.assertEqual(nomi, {"PF Concept", "Silicon", "Anda Present", "Stricker", "Camac", "Promozionale Italiana",
+                                "SIPEC", "Mid Ocean + Italian Distr.", "Top-Tex"})          # niente anno nel nome
+        self.assertEqual(esito["creati"], 9)
+        # i fornitori che non c'erano vengono registrati (e compaiono tra i fornitori nuovi)
+        for nome in ("Promozionale Italiana", "Top-Tex", "Camac", "SIPEC", "Stricker", "Silicon"):
+            self.assertIn(nome, esito["fornitori_nuovi"])
+            self.assertTrue(Fornitore.objects.filter(denominazione=nome, note__startswith="Creato automaticamente").exists())
         mid = AccordoRebate.objects.get(nome__startswith="Mid Ocean")
         self.assertEqual(set(mid.fornitori.all()), {self.mid, self.ita})       # i due fornitori sommati
-        self.assertEqual(mid.calcolo, "fisso")
-        self.assertEqual(mid.scaglioni.first().importo_fisso, Decimal("4500"))
-        loyalty = AccordoRebate.objects.get(nome="PF Concept - Loyalty")
-        primo = loyalty.scaglioni.first()
-        self.assertEqual((primo.soglia, primo.soglia_fino, primo.percentuale, primo.importo_fisso),
-                         (Decimal("650000"), Decimal("775168"), Decimal("1.2"), Decimal("9302")))
-        growth = AccordoRebate.objects.get(nome="PF Concept - Growth")
-        self.assertEqual((growth.calcolo, growth.fatturato_base), ("crescita", Decimal("775170")))
-        self.assertEqual(AccordoRebate.objects.get(nome="Promozionale Italiana").calcolo, "scaglioni")
-        self.assertIn("chiarire", AccordoRebate.objects.get(nome="Top-Tex").scaglioni.first().note)
+        pf = AccordoRebate.objects.get(nome="PF Concept")
+        righe = list(pf.scaglioni.all())                                         # una sotto l'altra come nel file
+        self.assertEqual([(r.soglia, r.applicazione) for r in righe],
+                         [(Decimal("650000"), "fisso"), (Decimal("775169"), "fisso"), (Decimal("775170"), "crescita"),
+                          (Decimal("875170"), "crescita"), (Decimal("975170"), "crescita")])
+        self.assertEqual((righe[0].soglia_fino, righe[0].importo_fisso), (Decimal("775168"), Decimal("9302.02")))
+        self.assertEqual(righe[1].importo_fisso, Decimal("10852.37"))                  # 1,4% × 775.169 come nel foglio
+        self.assertEqual(AccordoRebate.objects.get(nome="Camac").scaglioni.first().applicazione, "scaglioni")
+        self.assertIn("Da chiarire", AccordoRebate.objects.get(nome="Top-Tex").note)
         # ricaricare il file aggiorna, non duplica, e non tocca i fornitori collegati a mano
         mid.fornitori.remove(self.ita)
-        self.assertEqual(self._importa()["aggiornati"], 6)
-        self.assertEqual(AccordoRebate.objects.count(), 6)
+        esito = self._importa()
+        self.assertEqual((esito["creati"], esito["aggiornati"], esito["fornitori_nuovi"]), (0, 9, []))
+        self.assertEqual(AccordoRebate.objects.count(), 9)
         self.assertEqual(list(mid.fornitori.all()), [self.mid])
+        self.assertEqual(pf.scaglioni.count(), 5)
 
-    def test_calcolo_e_avvisi(self):
+    def test_previsione_come_il_foglio_excel(self):
+        """Gli stessi numeri del foglio "Previsione" dell'ufficio (data 09/12/2026)."""
         from anagrafiche.models import AccordoRebate
-        from anagrafiche.rebate import fatturato_rebate, premio, stato_accordo
+        from anagrafiche.rebate import calcola_stato
+        self._importa()
+        oggi = date(2026, 12, 9)
+
+        def stato(nome, ytd):
+            acc = AccordoRebate.objects.get(nome=nome)
+            return calcola_stato(acc, list(acc.scaglioni.all()), [self.pf], Decimal("0"), oggi, 80,
+                                 fatturato_manuale=Decimal(ytd))
+        s = stato("PF Concept", "856561.61")
+        self.assertEqual(s.previsione, Decimal("911501.42"))
+        self.assertEqual(s.rebate_previsto, Decimal("15787.28"))                # 10.852 + 3.300 + 4,5% oltre 875.170
+        self.assertEqual(s.soglia_successiva, Decimal("975170"))
+        self.assertEqual(s.rebate_soglia_successiva, Decimal("18652.37"))
+        self.assertEqual(s.mancante, Decimal("118608.39"))
+        s = stato("SIPEC", "718322.76")
+        self.assertEqual((s.previsione, s.rebate_previsto, s.soglia_successiva, s.rebate_soglia_successiva, s.mancante),
+                         (Decimal("764395.94"), Decimal("15287.92"), Decimal("850000"), Decimal("25500.00"), Decimal("131677.24")))
+        s = stato("Camac", "278913.58")                                          # a scaglioni
+        self.assertEqual((s.previsione, s.rebate_previsto, s.soglia_successiva), (Decimal("296803.08"), Decimal("4936.06"), Decimal("400000")))
+        self.assertEqual(s.rebate_soglia_successiva, Decimal("7000.00"))
+        s = stato("Stricker", "223010.71")
+        self.assertEqual((s.rebate_previsto, s.soglia_successiva, s.rebate_soglia_successiva, s.mancante),
+                         (Decimal("2373.15"), Decimal("250000"), Decimal("12500.00"), Decimal("26989.29")))
+        s = stato("Promozionale Italiana", "828603.81")                          # oltre l'ultima soglia
+        self.assertEqual((s.rebate_previsto, s.soglia_successiva, s.mancante), (Decimal("30587.52"), None, None))
+        s = stato("Mid Ocean + Italian Distr.", "1447548.12")                    # premio fisso: il più alto, non la somma
+        self.assertEqual((s.rebate_previsto, s.soglia_successiva), (Decimal("9500.00"), None))
+        # previsione scritta a mano: rebate e soglia si ricalcolano su quella
+        acc = AccordoRebate.objects.get(nome="Stricker")
+        s = calcola_stato(acc, list(acc.scaglioni.all()), [self.pf], Decimal("0"), oggi, 80,
+                          fatturato_manuale=Decimal("223010.71"), previsione_manuale=Decimal("260000"))
+        self.assertEqual((s.rebate_previsto, s.soglia_successiva, s.mancante),
+                         (Decimal("13000.00"), Decimal("350000"), Decimal("126989.29")))
+
+    def test_fatturato_e_avvisi(self):
+        from anagrafiche.models import AccordoRebate
+        from anagrafiche.rebate import fatturato_rebate, stato_accordo
         self._importa()
         # Anda: 90.000 di merce + trasporto (escluso) - nota di credito 5.000 = 85.000
         self._fattura(self.anda, [("Portachiavi", 60000), ("Stampa tampografica", 30000), ("Spese di trasporto", 800)])
@@ -1949,50 +2007,87 @@ class RebateTest(TestCase):
         self.assertEqual(fatturato_rebate([self.anda], 2026), Decimal("85000.00"))
         anda = AccordoRebate.objects.get(nome="Anda Present")
         s = stato_accordo(anda, oggi=date(2026, 12, 9), vicino_da=80)
-        self.assertEqual(s.raggiunto.soglia, 0)
-        self.assertEqual(s.premio_maturato, Decimal("850.00"))                  # 1% di 85.000
+        self.assertEqual(s.fatturato, Decimal("85000.00"))
+        self.assertEqual(s.previsione, Decimal("90451.90"))                     # 85.000 × 365 / 343
+        self.assertEqual(s.rebate_previsto, Decimal("904.52"))                  # 1% della previsione
+        self.assertEqual(s.soglia_successiva, Decimal("100000"))
         self.assertEqual(s.mancante, Decimal("15000.00"))
-        self.assertEqual(s.premio_prossimo, Decimal("2000.00"))                 # 2% di 100.000
+        self.assertEqual(s.rebate_soglia_successiva, Decimal("2000.00"))        # 2% di 100.000
         self.assertTrue(s.vicino)                                               # 85% della soglia
         self.assertEqual(s.messaggio, "Mancano 15.000 € per sbloccare il premio 2% con Anda Present")
-        # a scaglioni: 1% fino a 150.000 + 2% sulla parte da 150.000 a 200.000
-        promit = AccordoRebate.objects.get(nome="Promozionale Italiana")
-        self.assertEqual(premio(promit, list(promit.scaglioni.all()), Decimal("200000")), Decimal("2500.00"))
-        # crescita: 3,3% della parte oltre 775.170
-        growth = AccordoRebate.objects.get(nome="PF Concept - Growth")
-        self.assertEqual(premio(growth, list(growth.scaglioni.all()), Decimal("875000")), Decimal("3294.39"))
-        # esattamente sulla soglia vale già il livello successivo (4,5%)
-        self.assertEqual(premio(growth, list(growth.scaglioni.all()), Decimal("875170")), Decimal("4500.00"))
-        # fisso: l'ultimo livello raggiunto, non la somma
-        mid = AccordoRebate.objects.get(nome__startswith="Mid Ocean")
-        self.assertEqual(premio(mid, list(mid.scaglioni.all()), Decimal("1100000")), Decimal("6500"))
+        # i valori scritti a mano valgono solo per il loro anno
+        anda.fatturato_manuale, anda.anno_manuale = Decimal("150000"), 2025
+        anda.save()
+        self.assertEqual(stato_accordo(anda, oggi=date(2026, 12, 9)).fatturato, Decimal("85000.00"))
+        anda.anno_manuale = 2026
+        anda.save()
+        self.assertEqual(stato_accordo(anda, oggi=date(2026, 12, 9)).fatturato, Decimal("150000"))
+        anda.fatturato_manuale = None
+        anda.save()
         # Cruscotto e pagina Rebate
+        oggi = date.today()
+        self._fattura(self.anda, [("Penne", 85000)], data=oggi)
         r = self.client.get(reverse("web:cruscotto"))
         self.assertContains(r, "Rebate vicini")
-        self.assertContains(r, "Mancano 15.000 € per sbloccare il premio 2% con Anda Present")
+        self.assertContains(r, "con Anda Present")
         r = self.client.get(reverse("web:rebate"))
+        self.assertContains(r, "Totale rebate previsto")
+        self.assertContains(r, "Vicini alla soglia successiva")
         self.assertContains(r, "Anda Present")
-        self.assertContains(r, "nessun fornitore collegato")                     # Promozionale Italiana
+        self.assertNotContains(r, "2026")                                        # niente anno nel nome
         # gli operatori non vedono rebate e avvisi
         op = User.objects.create_user("op", "o@p.it", "x")
         self.client.force_login(op)
         self.assertEqual(self.client.get(reverse("web:rebate")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("web:trasporti")).status_code, 403)
         self.assertNotContains(self.client.get(reverse("web:cruscotto")), "Rebate vicini")
 
-    def test_pagine_e_upload(self):
-        r = self.client.post(reverse("web:importa_condizioni"), {"tipo": "rebate", "file": ContentFile(
+    def test_pagina_fornitore_modifica_e_calcolo(self):
+        from anagrafiche.models import AccordoRebate
+        r = self.client.post(reverse("web:importa_rebate"), {"file": ContentFile(
             _xlsx([("FORNITORE", "SOGLIA FATTURATO", "PREMIO", "APPLICAZIONE"), ("Silan", "Da 0 €", "2%", "Sul totale")]),
             name="rebate_2026.xlsx")})
-        self.assertContains(r, "Accordi nuovi")
-        from anagrafiche.models import AccordoRebate
+        self.assertContains(r, "Fornitori nuovi nei rebate")
         acc = AccordoRebate.objects.get(nome="Silan")
         self.assertEqual(list(acc.fornitori.all()), [self.silan])
-        for url in (reverse("web:rebate"), reverse("web:scheda_modifica", args=["rebate", acc.pk]),
-                    reverse("web:scheda_nuova", args=["rebate"]), reverse("web:importa_condizioni")):
+        for url in (reverse("web:rebate"), reverse("web:rebate_fornitore", args=[acc.pk]), reverse("web:rebate_nuovo"),
+                    reverse("web:importa_rebate"), reverse("web:trasporti")):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+        r = self.client.get(reverse("web:rebate_fornitore", args=[acc.pk]))
+        for testo in ("Soglia fatturato", "Premio", "Applicazione", "Previsione", "Fatturato YTD",
+                      "Previsione fatturato al 31/12", "Rebate previsto", "Soglia successiva",
+                      "Rebate raggiunta la soglia successiva", "Fatturato per raggiungere la soglia successiva"):
+            self.assertContains(r, testo)
+        dati = {"pk": acc.pk, "nome": "Silan", "fornitore": [self.silan.pk],
+                "riga_da": ["0", "200.000", "400.000"], "riga_a": ["", "", ""], "riga_premio": ["2", "4", "5"],
+                "riga_applicazione": ["totale", "totale", "totale"],
+                "fatturato_manuale": "131.804,94", "previsione_manuale": "", "note": "da rinegoziare"}
+        # calcolo al volo (senza salvare)
+        j = self.client.post(reverse("web:rebate_calcola"), dati).json()
+        self.assertEqual(j["errori"], [])
+        self.assertEqual(j["soglia_successiva"], "200.000,00 €")
+        self.assertEqual(j["mancante"], "68.195,06 €")
+        self.assertEqual(AccordoRebate.objects.get(pk=acc.pk).scaglioni.count(), 1)   # non ancora salvato
+        self.assertIn("non è un numero", self.client.post(reverse("web:rebate_calcola"), {**dati, "riga_premio": ["x", "4", "5"]}).json()["errori"][0])
+        # salvataggio
+        r = self.client.post(reverse("web:rebate_fornitore", args=[acc.pk]), dati)
+        self.assertRedirects(r, reverse("web:rebate_fornitore", args=[acc.pk]))
+        acc.refresh_from_db()
+        self.assertEqual([s.soglia for s in acc.scaglioni.all()], [Decimal("0"), Decimal("200000"), Decimal("400000")])
+        self.assertEqual((acc.fatturato_manuale, acc.anno_manuale, acc.note), (Decimal("131804.94"), date.today().year, "da rinegoziare"))
+        # nuovo rebate con un fornitore che non c'è: viene registrato
+        r = self.client.post(reverse("web:rebate_nuovo"), {"nome": "Fornitore Mai Visto", "riga_da": ["0"], "riga_a": [""],
+                                                         "riga_premio": ["1,5"], "riga_applicazione": ["totale"]})
+        nuovo = AccordoRebate.objects.get(nome="Fornitore Mai Visto")
+        self.assertRedirects(r, reverse("web:rebate_fornitore", args=[nuovo.pk]))
+        self.assertEqual(nuovo.fornitori.get().denominazione, "Fornitore Mai Visto")
+        self.assertEqual(nuovo.scaglioni.get().percentuale, Decimal("1.5"))
+        # la scheda del fornitore mostra i trasporti e il rebate
         r = self.client.get(reverse("web:scheda_modifica", args=["fornitori", self.silan.pk]))
-        self.assertContains(r, "Condizioni generali")
-        self.assertContains(r, "Silan")
+        self.assertContains(r, "Trasporti")
+        self.assertContains(r, "rebate previsto")
+        self.client.post(reverse("web:rebate_elimina", args=[nuovo.pk]))
+        self.assertFalse(AccordoRebate.objects.filter(pk=nuovo.pk).exists())
 
 
 class CondizioniFornitoriTest(TestCase):
@@ -2006,7 +2101,7 @@ class CondizioniFornitoriTest(TestCase):
             ("MID OCEAN BRANDS B.V", 10.9, None, "No", None, "rinegoziato a 7,90"),
             ("ZANGANI", 14, 40, None, "da preventivare", None),
         ])
-        esito = importa_condizioni("Trasporti Acquisti.xlsx", dati)
+        esito = importa_condizioni("Trasporti Acquisti.xlsx", dati, crea_mancanti=False)
         self.assertEqual((esito["aggiornati"], esito["non_trovati"]), (2, ["ZANGANI"]))
         anda.refresh_from_db()
         mid.refresh_from_db()
@@ -2017,6 +2112,74 @@ class CondizioniFornitoriTest(TestCase):
         self.assertEqual(mid.trasporto_costo, "10,90 €")
         self.assertIsNone(mid.porto_franco)
         self.assertIn("Nessun porto franco", mid.condizioni_note)
-        esito = importa_condizioni("Trasporti Acquisti.xlsx", dati, crea_mancanti=True)
+        esito = importa_condizioni("Trasporti Acquisti.xlsx", dati)                  # i fornitori nuovi si registrano
         self.assertEqual(esito["creati"], 1)
         self.assertEqual(Fornitore.objects.get(denominazione="ZANGANI").trasporto_costo_2, "40,00 €")
+
+    def test_pagina_regole_trasporti(self):
+        admin = User.objects.create_superuser("capo", "c@a.it", "x")
+        self.client.force_login(admin)
+        anda = Fornitore.objects.create(denominazione="ANDA Present Kft.", trasporto_costo="9,00 €", porto_franco=150)
+        Fornitore.objects.create(denominazione="Senza regole Srl")
+        r = self.client.get(reverse("web:trasporti"))
+        for testo in ("Fornitore", "Costo trasporto 1", "Costo trasporto 2", "Porto franco", "Note Leo", "ANDA Present Kft."):
+            self.assertContains(r, testo)
+        self.assertNotContains(r, ">Senza regole Srl</a>")                        # solo tra i suggerimenti
+        r = self.client.post(reverse("web:trasporti"), {
+            "azione": "salva", "pk": [anda.pk], f"costo1_{anda.pk}": "7,90 €", f"costo2_{anda.pk}": "15 € oltre 2 kg",
+            f"porto_{anda.pk}": "1.000", f"note_{anda.pk}": "ok", f"noteleo_{anda.pk}": "rinegoziato",
+            "nuovo_nome": ["Corriere Nuovo Spa"], "nuovo_costo1": ["12"], "nuovo_costo2": [""], "nuovo_porto": ["No"],
+            "nuovo_note": [""], "nuovo_noteleo": ["da sentire"]})
+        self.assertRedirects(r, reverse("web:trasporti"))
+        anda.refresh_from_db()
+        self.assertEqual((anda.trasporto_costo, anda.trasporto_costo_2, anda.porto_franco, anda.condizioni_note,
+                          anda.condizioni_trattativa), ("7,90 €", "15 € oltre 2 kg", Decimal("1000"), "ok", "rinegoziato"))
+        nuovo = Fornitore.objects.get(denominazione="Corriere Nuovo Spa")
+        self.assertEqual((nuovo.trasporto_costo, nuovo.porto_franco, nuovo.condizioni_trattativa), ("12", None, "da sentire"))
+        self.assertTrue(nuovo.note.startswith("Creato automaticamente"))
+        # la stessa regola si vede nella scheda del fornitore
+        self.assertContains(self.client.get(reverse("web:scheda_modifica", args=["fornitori", anda.pk])), "7,90 €")
+        # esporta Excel con le colonne del file
+        import io
+        import openpyxl
+        r = self.client.get(reverse("web:trasporti_excel"))
+        ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
+        righe = list(ws.iter_rows(values_only=True))
+        self.assertEqual(righe[0], ("Fornitore", "Costo trasporto 1", "Costo trasporto 2", "Porto Franco", "Note", "Note LEO"))
+        self.assertIn(("ANDA Present Kft.", "7,90 €", "15 € oltre 2 kg", 1000, "ok", "rinegoziato"), righe)
+        self.assertIn(("Corriere Nuovo Spa", "12", None, "No", None, "da sentire"), righe)
+        # togliere le regole: il fornitore resta
+        self.client.post(reverse("web:trasporti"), {"azione": "salva", "pk": [nuovo.pk], f"togli_{nuovo.pk}": "1"})
+        nuovo.refresh_from_db()
+        self.assertEqual((nuovo.trasporto_costo, nuovo.condizioni_trattativa), ("", ""))
+
+
+class MarginiModiTest(BaseDati):
+    def test_iva_e_trasporti(self):
+        """Calcolo totale, senza IVA, senza trasporti, senza trasporti e IVA: per ricavi e costi."""
+        admin = User.objects.create_superuser("capo", "c@a.it", "x")
+        self.client.force_login(admin)
+        oggi = date.today()
+        commessa = OrdineCliente.objects.create(numero="M1", cliente=self.cliente, data=oggi)
+        v = Fattura.objects.create(direzione="attiva", cliente=self.cliente, data=oggi, commessa=commessa)
+        RigaFattura.objects.create(fattura=v, descrizione="Portachiavi", quantita=1, prezzo_unitario=1000, imponibile=1000,
+                                   aliquota_iva=22, categoria=self.cat)
+        RigaFattura.objects.create(fattura=v, descrizione="Spese di spedizione", quantita=1, prezzo_unitario=100,
+                                   imponibile=100, aliquota_iva=22, categoria=self.cat)
+        c = Fattura.objects.create(direzione="passiva", fornitore=self.anda, data=oggi, commessa=commessa)
+        RigaFattura.objects.create(fattura=c, descrizione="Portachiavi", quantita=1, prezzo_unitario=600, imponibile=600,
+                                   aliquota_iva=22, categoria=self.cat)
+        RigaFattura.objects.create(fattura=c, descrizione="Trasporto corriere", quantita=1, prezzo_unitario=50,
+                                   imponibile=50, aliquota_iva=22, categoria=self.cat)
+        attesi = {"senza_iva": ("1100.00", "650.00"), "totale": ("1342.00", "793.00"),
+                  "senza_trasporti": ("1220.00", "732.00"), "senza_trasporti_iva": ("1000.00", "600.00")}
+        for modo, (ricavi, costi) in attesi.items():
+            _, t = calcola_margini(oggi, oggi, gruppo="categoria", criterio="vendite", modo=modo)
+            self.assertEqual((t.ricavi, t.costi), (Decimal(ricavi), Decimal(costi)), modo)
+            r = self.client.get(reverse("web:margini"), {"vista": "giorno", "giorno": oggi.isoformat(), "modo": modo})
+            self.assertEqual((r.context["totale"].ricavi, r.context["totale"].costi), (Decimal(ricavi), Decimal(costi)))
+        r = self.client.get(reverse("web:margini"))
+        self.assertNotContains(r, "Una riga per")
+        self.assertNotContains(r, "Dividi il periodo")
+        for testo in ("Quali costi contare", "Calcolo totale", "Senza IVA", "Senza trasporti e senza IVA"):
+            self.assertContains(r, testo)

@@ -122,19 +122,18 @@ PAGINE = {
     },
     "margini": {
         "titolo": "Margini",
-        "serve": "Analizza ricavi, costi e margine per prodotto, categoria, commessa, cliente o fornitore, in qualunque periodo.",
+        "serve": "Analizza ricavi, costi e margine per categoria, in qualunque periodo.",
         "passi": [
             "In \"Cosa vuoi vedere\" scegli un giorno, una settimana (indica un giorno qualsiasi di quella settimana), un mese, un anno oppure \"Dal… al…\", poi \"Calcola\".",
-            "\"Una riga per\" sceglie cosa c'è in ogni riga (prodotto, cliente…). \"Dividi il periodo per\" divide il periodo scelto in giorni, settimane o mesi (es. un mese giorno per giorno).",
+            "\"Quali costi contare\": Senza IVA (imponibili, come il Cruscotto), Calcolo totale (IVA e trasporti compresi), Senza trasporti (IVA compresa), Senza trasporti e senza IVA. La scelta vale sia per le vendite sia per gli acquisti.",
             "Puoi limitare a un prodotto, una categoria (Abbigliamento, Calendari, Gadget, Shopper) o un cliente.",
             "\"Esporta per Excel\" scarica la tabella.",
         ],
         "consigli": [
             "Avviamenti, stampa e trasporti vengono distribuiti sugli articoli della stessa commessa.",
-            "\"Quali costi contare: solo delle commesse già vendute\" (come nel cruscotto) è il margine sulle vendite: conta solo gli acquisti collegati a una commessa già fatturata al cliente.",
-            "Con \"Tutti\" vedi anche gli acquisti non ancora venduti (magazzino, commesse in corso): il margine può risultare negativo finché non arrivano le fatture di vendita.",
+            "Si contano i costi delle commesse già fatturate al cliente, alla data della vendita: è il margine sulle vendite, come nel Cruscotto.",
+            "\"Senza trasporti\" toglie le righe di trasporto/spedizione/corriere sia dalle fatture di vendita sia da quelle dei fornitori.",
             "Senza fatture emesse (ricavi) il margine non si può calcolare: caricate le fatture di vendita, meglio in XML.",
-            "Tutti i calcoli usano l'IMPONIBILE (senza IVA), sia per i ricavi sia per i costi.",
             "La voce \"Non abbinato\" si riduce completando il matching dei codici.",
         ],
     },
@@ -179,19 +178,29 @@ PAGINE = {
     "fornitori": {
         "titolo": "Fornitori",
         "serve": "Le aziende da cui comprate, con termini di pagamento e impostazioni per i fornitori UE.",
-        "passi": ["Si creano da soli dai documenti o con \"Nuovo fornitore\".", "Nella scheda di ogni fornitore, in alto, ci sono le condizioni generali (trasporto, porto franco, sconti, trattative) e i rebate. Si caricano tutte insieme con \"Importa condizioni (Excel)\".", "Per i fornitori UE: tipo di integrazione (TD18 beni, TD17 servizi) e posizione del timbro sul PDF."],
+        "passi": ["Si creano da soli dai documenti o con \"Nuovo fornitore\".", "Nella scheda di ogni fornitore, in alto, c'è la voce Trasporti (costi, porto franco, note, note Leo) e i rebate. Le regole di trasporto di tutti i fornitori si vedono e si cambiano insieme in \"Regole trasporti\".", "Per i fornitori UE: tipo di integrazione (TD18 beni, TD17 servizi) e posizione del timbro sul PDF."],
         "consigli": [],
     },
     "rebate": {
         "titolo": "Rebate",
-        "serve": "I premi di fine anno dei fornitori: quanto avete comprato, che premio avete già raggiunto e quanto manca al livello successivo.",
+        "serve": "I premi di fine anno dei fornitori: il totale del rebate previsto, chi è vicino alla soglia successiva e, per ogni fornitore, soglie, premi e previsione.",
         "passi": [
-            "Carica il file Excel dei rebate con \"Importa da Excel\" (colonne FORNITORE, SOGLIA FATTURATO, PREMIO, APPLICAZIONE).",
-            "Il fatturato è l'imponibile delle fatture ricevute dell'anno, senza trasporto, spese di incasso e SIAE, meno le note di credito.",
-            "La barra mostra quanto manca alla soglia successiva; la previsione al 31/12 proietta il fatturato di oggi su tutto l'anno.",
-            "Con \"Modifica\" colleghi i fornitori giusti, correggi i livelli o aggiungi a mano il fatturato non ancora arrivato.",
+            "Carica il file Excel dei rebate con \"Importa da Excel\" (colonne FORNITORE, SOGLIA FATTURATO, PREMIO, APPLICAZIONE). I fornitori che non ci sono vengono registrati.",
+            "Clicca l'icona di un fornitore: la tabella ha la soglia di fatturato (da – a), il premio e l'applicazione; sotto c'è la Previsione.",
+            "Il fatturato YTD è l'imponibile delle fatture ricevute dal 1° gennaio, senza trasporto, spese di incasso e SIAE, meno le note di credito. Puoi scriverne uno a mano: vuoto = quello calcolato.",
+            "Previsione al 31/12 = fatturato YTD × giorni dell'anno ÷ giorno di oggi. Soglia successiva = la prima sopra la previsione. Fatturato per raggiungerla = soglia − fatturato YTD.",
         ],
-        "consigli": ["Quando un fornitore arriva vicino alla soglia (80% di serie, si cambia in fondo alla pagina) compare un avviso nel Cruscotto."],
+        "consigli": ["Quando un fornitore arriva vicino alla soglia (80% di serie, si cambia in fondo alla pagina) compare un avviso nel Cruscotto.",
+                     "Mentre scrivi nella pagina del fornitore la Previsione si ricalcola da sola; per tenerla premi Salva."],
+    },
+    "trasporti": {
+        "titolo": "Regole trasporti",
+        "serve": "Costo trasporto 1 e 2, porto franco, note e note Leo di ogni fornitore, in una sola tabella modificabile.",
+        "passi": [
+            "Scrivi direttamente nelle caselle e premi Salva. \"Aggiungi fornitore\" aggiunge una riga (se il fornitore non c'è viene registrato).",
+            "\"Importa\" in fondo alla pagina carica il file Excel dei trasporti; \"Esporta Excel\" lo scarica con le stesse colonne.",
+        ],
+        "consigli": ["Sono gli stessi dati della voce Trasporti nella scheda del fornitore."],
     },
     "regole": {
         "titolo": "Regole di matching",
@@ -274,5 +283,5 @@ PROBLEMI = [
 ]
 
 ORDINE_GUIDA = ["cruscotto", "importa", "controllo", "ricevute", "emesse", "commesse", "ordini-fornitore", "timbrate",
-                "margini", "matching", "prodotti", "categorie", "clienti", "fornitori", "rebate", "archivio", "importa_onedrive", "regole",
+                "margini", "matching", "prodotti", "categorie", "clienti", "fornitori", "rebate", "trasporti", "archivio", "importa_onedrive", "regole",
                 "azienda", "rete", "utenti", "registro", "cerca"]

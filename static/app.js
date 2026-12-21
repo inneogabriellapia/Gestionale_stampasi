@@ -341,6 +341,70 @@
     b.addEventListener("click", function (e) { if (!window.confirm(b.dataset.conferma)) e.preventDefault(); });
   });
 
+  /* ---------- rebate di un fornitore: righe da aggiungere/togliere e Previsione ricalcolata mentre si scrive ---------- */
+  var schedaRebate = $("#scheda-rebate");
+  if (schedaRebate) {
+    var corpo = $("#righe-rebate tbody"), modello = $("#riga-rebate-nuova"), attesa = null, ultima = 0;
+    var unita = function (tr) {
+      var sel = tr.querySelector("select[name=riga_applicazione]"), u = tr.querySelector("[data-unita]");
+      if (sel && u) u.textContent = sel.value === "fisso" ? "€" : "%";
+    };
+    var ricalcola = function () {
+      var n = ++ultima;
+      fetch(schedaRebate.dataset.calcolaUrl, { method: "POST", body: new FormData(schedaRebate), credentials: "same-origin",
+        headers: { "X-Requested-With": "fetch" } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (n !== ultima) return;                  // è già partito un calcolo più recente
+          var box = $("#previsione-errori");
+          if (d.errori && d.errori.length) { box.hidden = false; box.querySelector("span").textContent = d.errori.join(" · "); return; }
+          box.hidden = true;
+          $$("[data-campo]", schedaRebate).forEach(function (el) { if (d[el.dataset.campo] !== undefined) el.textContent = d[el.dataset.campo]; });
+          var fm = schedaRebate.querySelector("[name=fatturato_manuale]"), pm = schedaRebate.querySelector("[name=previsione_manuale]");
+          if (fm) fm.placeholder = d.fatturato_calcolato;
+          if (pm) pm.placeholder = d.previsione_calcolata;
+        })
+        .catch(function () {});
+    };
+    var piuTardi = function () { clearTimeout(attesa); attesa = setTimeout(ricalcola, 350); };
+    var aggiungi = function () {
+      var tr = modello.content.firstElementChild.cloneNode(true);
+      var sopra = corpo.lastElementChild;
+      if (sopra) {                                    // stessa applicazione della riga sopra
+        var sel = sopra.querySelector("select[name=riga_applicazione]");
+        if (sel) tr.querySelector("select[name=riga_applicazione]").value = sel.value;
+      }
+      corpo.appendChild(tr); unita(tr);
+      var primo = tr.querySelector("input"); if (primo) primo.focus();
+    };
+    schedaRebate.addEventListener("input", function (e) { if (e.target.matches("[data-ricalcola]")) piuTardi(); });
+    schedaRebate.addEventListener("change", function (e) {
+      if (e.target.matches("select[name=riga_applicazione]")) unita(e.target.closest("tr"));
+      if (e.target.matches("[data-ricalcola]")) piuTardi();
+    });
+    schedaRebate.addEventListener("click", function (e) {
+      var togli = e.target.closest("[data-togli-riga]");
+      if (togli) { corpo.removeChild(togli.closest("tr")); if (!corpo.children.length) aggiungi(); piuTardi(); }
+      if (e.target.closest("[data-aggiungi-riga]")) aggiungi();
+    });
+  }
+
+  /* ---------- regole trasporti: righe nuove ---------- */
+  var tabTrasporti = $("#tabella-trasporti");
+  if (tabTrasporti) {
+    var modelloT = $("#riga-trasporti-nuova"), corpoT = tabTrasporti.querySelector("tbody");
+    $$("[data-aggiungi-trasporto]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var tr = modelloT.content.firstElementChild.cloneNode(true);
+        corpoT.appendChild(tr);
+        tr.querySelector("input").focus();
+      });
+    });
+    tabTrasporti.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-togli-nuova]"); if (t) corpoT.removeChild(t.closest("tr"));
+    });
+  }
+
   /* ---------- pagine con un lavoro in corso: si aggiornano da sole ---------- */
   var ric = $("[data-ricarica]");
   if (ric) setTimeout(function () { location.reload(); }, (parseInt(ric.getAttribute("data-ricarica"), 10) || 4) * 1000);

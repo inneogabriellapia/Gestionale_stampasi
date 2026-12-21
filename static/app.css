@@ -422,3 +422,31 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .tbl tr.riga-consigliata td { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 .tbl tr.riga-consigliata td a { color: var(--danger); }
 .consiglio { border-left: 4px solid var(--danger); }
+
+/* ---------- rebate e regole trasporti ---------- */
+.kpi-grande { font-size: 40px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.tessere { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.tessera { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 120px;
+  padding: 18px; text-align: center; color: var(--text); font-weight: 600; font-size: 15px; transition: border-color .15s, box-shadow .15s; }
+.tessera:hover { border-color: var(--primary); box-shadow: var(--shadow-2); }
+.tessera .ico { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); }
+.tessera.vicino { border-color: var(--warning); }
+.tessera.vicino .ico { background: var(--warning-soft); color: var(--warning); }
+.tessera.nuova { border-style: dashed; color: var(--text-2); font-weight: 500; }
+.tbl-modifica td { vertical-align: top; padding: 6px 8px; }
+.tbl-modifica th { padding: 8px; }
+.tbl-modifica input, .tbl-modifica select, .tbl-modifica textarea { width: 100%; min-width: 0; }
+.tbl-modifica textarea { min-height: 38px; resize: vertical; }
+.tbl-modifica .th-gruppo { text-align: center; border-bottom: 1px solid var(--border); }
+.premio-campo { display: flex; align-items: center; gap: 6px; }
+.premio-campo span { color: var(--text-3); font-weight: 600; min-width: 14px; }
+.previsione { display: grid; grid-template-columns: minmax(220px, 1.4fr) minmax(170px, 1fr); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; }
+.previsione > div { padding: 11px 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; justify-content: center; }
+.previsione > div:nth-last-child(-n+2) { border-bottom: 0; }
+.previsione .k { background: var(--surface-2); font-weight: 500; }
+.previsione .v { font-variant-numeric: tabular-nums; text-align: right; font-weight: 650; font-size: 15px; }
+.previsione .v input { text-align: right; font-weight: 600; }
+.previsione .forte { color: var(--primary-text); font-size: 18px; }
+.chip-fornitore { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 14px; background: var(--surface-2);
+  border: 1px solid var(--border); font-size: 13px; margin: 0 6px 6px 0; }

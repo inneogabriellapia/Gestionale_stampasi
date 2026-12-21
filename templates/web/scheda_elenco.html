@@ -5,7 +5,7 @@
 <div class="page-head">
   <div><h1>{{ s.plurale }}</h1><div class="sub">{% if s.spiegazione %}{{ s.spiegazione }}<br>{% endif %}{{ pagina.paginator.count }} {% if pagina.paginator.count == 1 %}elemento{% else %}elementi{% endif %}</div></div>
   <div class="actions">
-    {% if s.chiave == "fornitori" and request.user.is_staff %}<a class="btn btn-secondary" href="{% url 'web:importa_condizioni' %}"><svg class="i"><use href="#i-upload"/></svg>Importa condizioni (Excel)</a>{% endif %}
+    {% if s.chiave == "fornitori" and request.user.is_staff %}<a class="btn btn-secondary" href="{% url 'web:trasporti' %}"><svg class="i"><use href="#i-truck"/></svg>Regole trasporti</a>{% endif %}
     {% if s.chiave == "prodotti" %}<a class="btn btn-secondary" href="{% url 'web:importa_catalogo' %}"><svg class="i"><use href="#i-upload"/></svg>Importa catalogo (Excel)</a>{% endif %}
     {% if s.si_crea %}<a class="btn btn-primary" href="{% url 'web:scheda_nuova' s.chiave %}"><svg class="i"><use href="#i-plus"/></svg>Nuovo {{ s.titolo }}</a>{% endif %}
   </div>
