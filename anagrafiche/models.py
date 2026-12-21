@@ -159,6 +159,9 @@ class AccordoRebate(models.Model):
     previsione_manuale = models.DecimalField("previsione al 31/12 scritta a mano", max_digits=14, decimal_places=2,
                                              null=True, blank=True)
     anno_manuale = models.PositiveIntegerField(null=True, blank=True)
+    # quando sono stati scritti: le fatture registrate dopo si sommano al valore scritto a mano
+    fatturato_manuale_il = models.DateTimeField(null=True, blank=True)
+    previsione_manuale_il = models.DateTimeField(null=True, blank=True)
     note = models.TextField(blank=True)
     attivo = models.BooleanField(default=True)
 
