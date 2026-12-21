@@ -1210,6 +1210,37 @@ class AutomaticoOneDriveTest(TestCase):
                 ImportazioneOneDrive.objects.update(finita_il=timezone.now() - td(hours=5))
                 self.assertIsNone(controlla_automatico())                 # spento
 
+    def test_riavvio_a_meta_non_blocca_l_automatico(self):
+        import tempfile
+        from datetime import timedelta as td
+        from pathlib import Path
+        from django.test import override_settings
+        from django.utils import timezone
+        from web.importa_onedrive import chiudi_letture_interrotte, controlla_automatico
+        from web.models import Impostazione, ImportazioneOneDrive
+        carica_dati_iniziali()
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base / "ROSSI FATTURE").mkdir()
+            (base / "ROSSI FATTURE" / "f1.pdf").write_bytes(pdf_con_testo(FATTURA_ITALIANA))
+            with override_settings(ONEDRIVE_DIR=str(base), ARCHIVIO_ONEDRIVE="locale"):
+                Impostazione.scrivi("onedrive_auto", "1")
+                Impostazione.scrivi("onedrive_minuti", "60")
+                # lettura automatica a metà quando il server si spegne: alla riaccensione si chiude, non va in pausa
+                auto = ImportazioneOneDrive.objects.create(cartelle=["ROSSI FATTURE"], automatica=True)
+                chiudi_letture_interrotte()
+                auto.refresh_from_db()
+                self.assertEqual(auto.stato, "fermata")
+                ImportazioneOneDrive.objects.filter(pk=auto.pk).update(finita_il=timezone.now() - td(minutes=61))
+                self.assertIsNotNone(controlla_automatico())
+                # una pausa lasciata lì blocca l'automatico solo per qualche ora, non per sempre
+                ImportazioneOneDrive.objects.all().delete()
+                ImportazioneOneDrive.objects.create(cartelle=["ROSSI FATTURE"], stato="in_pausa",
+                                                    finita_il=timezone.now() - td(hours=2))
+                self.assertIsNone(controlla_automatico())
+                ImportazioneOneDrive.objects.update(finita_il=timezone.now() - td(hours=13))
+                self.assertIsNotNone(controlla_automatico())
+
 
 class AvvisoFornitoriTest(TestCase):
     def test_avviso_resta_fino_alla_x(self):

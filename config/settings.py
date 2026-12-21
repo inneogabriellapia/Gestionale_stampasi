@@ -342,7 +342,7 @@ LOGGING = {
     },
 }
 
-VERSIONE_GESTIONALE = "62"     # serve a capire quale aggiornamento è installato (la manda anche la copia dai PC)
+VERSIONE_GESTIONALE = "63"     # serve a capire quale aggiornamento è installato (la manda anche la copia dai PC)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

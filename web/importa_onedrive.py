@@ -309,9 +309,13 @@ def riprendi(utente=""):
 
 def chiudi_letture_interrotte():
     """All'avvio del server nessuna lettura può essere ancora in corso: quelle rimaste aperte (server spento,
-    computer riavviato) vanno in pausa, così si riprendono con "Riprendi"."""
-    return ImportazioneOneDrive.objects.filter(stato__in=["in_corso", "richiesta_stop"]).update(
-        stato="in_pausa", finita_il=timezone.now())
+    computer riavviato) fatte a mano vanno in pausa, così si riprendono con "Riprendi". Quelle automatiche si
+    chiudono: le rifà da sola l'aggiornamento automatico (i file già letti si saltano). Se restassero in pausa
+    bloccherebbero per sempre l'aggiornamento automatico."""
+    aperte = ImportazioneOneDrive.objects.filter(stato__in=["in_corso", "richiesta_stop"])
+    adesso = timezone.now()
+    return (aperte.filter(automatica=True).update(stato="fermata", finita_il=adesso)
+            + aperte.filter(automatica=False).update(stato="in_pausa", finita_il=adesso))
 
 
 CONTATORI = ["file_totali", "file_letti", "gia_letti", "creati", "duplicati", "da_controllare", "ignorati", "errori",
@@ -546,6 +550,10 @@ def _esegui_lettura(imp, thread):
 
 # ---------------------------------------------------------------- aggiornamento automatico
 
+# una lettura lasciata in pausa ferma l'aggiornamento automatico al massimo per queste ore
+PAUSA_MASSIMA_ORE = 12
+
+
 def impostazioni_automatico():
     """(acceso, minuti) dell'aggiornamento automatico: si cambiano dalla pagina "Leggi da OneDrive"."""
     from .models import Impostazione
@@ -587,8 +595,9 @@ def controlla_automatico():
     if quando is None or timezone.now() < quando or radice() is None or in_corso():
         return None
     ultima = ImportazioneOneDrive.objects.first()
-    if ultima and ultima.stato == "in_pausa":
-        return None          # l'hai messa in pausa tu: riparte solo con "Riprendi"
+    if (ultima and ultima.stato == "in_pausa"
+            and timezone.now() - (ultima.finita_il or ultima.avviata_il) < timedelta(hours=PAUSA_MASSIMA_ORE)):
+        return None          # l'hai messa in pausa tu: riparte con "Riprendi" (o da sola dopo qualche ora)
     log.info("OneDrive: aggiornamento automatico avviato")
     imp = avvia(cartelle_salvate(), "automatico", automatica=True, in_background=False)
     log.info("OneDrive: aggiornamento automatico finito (%s nuovi, %s già letti)", imp.creati, imp.gia_letti)

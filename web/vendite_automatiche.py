@@ -176,6 +176,7 @@ class LavoroVendite:
         self._stop = threading.Event()
         self._thread = None
         self._lock = threading.Lock()
+        self.pausa_dal = 0.0           # time.time() di quando è stato premuto "Stoppa"
 
     @property
     def percentuale(self):
@@ -218,6 +219,7 @@ class LavoroVendite:
             self._pausa.set()
             self._aspetta()
             self.stato, self.messaggio = "in_pausa", f"in pausa a {self.fatti} di {self.totale}"
+            self.pausa_dal = time.time()
             return True
         return False
 
@@ -272,6 +274,10 @@ def aggiorna_in_background(utente=""):
     return LAVORO.avvia(utente or "manuale")
 
 
+# un aggiornamento lasciato in pausa ferma quello automatico al massimo per queste ore
+PAUSA_MASSIMA_ORE = 12
+
+
 def avvia_automatico():
     """Ogni N ore scarica le vendite nuove. Il ciclo gira sempre: si attiva appena l'indirizzo viene inserito."""
 
@@ -282,9 +288,11 @@ def avvia_automatico():
             try:
                 close_old_connections()
                 ultima = float(Impostazione.leggi("vendite_sito_ultima") or 0)
-                if (configurato() and ore() > 0 and time.time() - ultima >= ore() * 3600
-                        and LAVORO.stato != "in_pausa"):
-                    LAVORO.avvia("automatico")
+                if configurato() and ore() > 0 and time.time() - ultima >= ore() * 3600:
+                    if LAVORO.stato != "in_pausa":
+                        LAVORO.avvia("automatico")
+                    elif time.time() - (LAVORO.pausa_dal or 0) >= PAUSA_MASSIMA_ORE * 3600:
+                        LAVORO.riprendi()       # lasciato in pausa: dopo qualche ora riparte da solo
             except Exception:
                 log.exception("Aggiornamento automatico vendite del sito non riuscito")
             finally:
